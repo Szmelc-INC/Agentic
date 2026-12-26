@@ -46,8 +46,8 @@ It is not a sandbox: what a worker may do is decided by the permission settings 
 
 1. Another tick running or `stopped` set → nothing. `until` reached → turns the timer off.
 2. Blocked tasks whose questions (`Q-…` deps) are all answered go back to `todo`.
-   **WrAPI lane** next (see [below](#wrapi-lane)): it does not depend on the Claude budget, so nothing after this
-   step (no plan, hold, kill, ranker gate, drain) stops it. No budget plan → the rest of the tick is skipped.
+   **WrAPI lane** and **local lane** next (see [below](#wrapi-lane), [local lane](#local-lane)): they do not depend
+   on the Claude budget, so nothing after this step (no plan, hold, kill, ranker gate, drain) stops them. No budget plan → the rest of the tick is skipped.
 3. **Guard**, by used share of the windows (defaults):
 
    | | 5h | 7d | Effect |
@@ -103,6 +103,8 @@ Two workers in a row that fail within 5 minutes stop the autopilot and send a no
 | `wrapi [status]`, `wrapi ratings`, `wrapi errors [-n N] [--driver D]` | the WrAPI lane: runs, queue, driver ratings, error journal |
 | `wrapi rate DRIVER METRIC SCORE [why]` | used by a verifying worker: rate a driver (−10..10) |
 | `wrapi clean ID`, `wrapi stop\|start`, `wrapi max [N]` | remove a reviewed task's lane dirs; pause/resume the lane; lane cap |
+| `local [status]`, `local sync`, `local clean ID`, `local stop\|start`, `local max [N]` | the local lane: gate, runs, queue; follow the gate now; dirs; spawning; cap |
+| `agentic gpu-gate [status\|wait\|watch\|override on\|off\|auto]` | the GPU quiet gate (see [below](#gpu-gate)) |
 | `agentic tui --tab autopilot` | the same data live, with keys for the switches |
 | `config [--init]`, `prompt NAME` | effective config, prompt templates |
 | `hook pre\|EVENT` | Claude Code hooks; `hook pre` exits with 2 to refuse a tool call |
@@ -117,9 +119,9 @@ inconsistent limits stops the tick with an error.
 `limits.ratio` with `limits.ratio_until` sets `BP_RATIO` until a date, e.g. during a promotion that changes how much of
 the 7d window one 5h window costs.
 
-Prompts are Go templates. `<config>/agentic/autopilot/prompts/{worker,trickle,curator,ranker,review,wrapi,wrapi-review}.md`
+Prompts are Go templates. `<config>/agentic/autopilot/prompts/{worker,trickle,curator,ranker,review,wrapi,wrapi-review,local}.md`
 replace the built-in ones; keep your own rules, names and paths there. Fields: `.ID .Mode .Model .Effort .Self .Tag .U5
-.Queue`, for `wrapi` also `.Title .Body .Repo`. Never put private paths or secrets in the `wrapi*` ones: they go to a web site. A template
+.Queue`, for `wrapi` also `.Title .Body .Repo`, for `local` also `.Private`. Never put private paths or secrets in the `wrapi*` ones: they go to a web site. A template
 that does not render stops the spawn; it never falls back to the built-in text. Keep the list of forbidden acts when
 you write your own.
 
@@ -188,6 +190,66 @@ lane tags and the review role are newer decisions.
 `$XDG_STATE_HOME/agentic/autopilot` (`state_dir`), one small text file per fact, described in
 [state.go](../internal/autopilot/state.go). `autopilot.log` has every decision.
 
+## GPU gate
+
+Local models share the owner's desk: the GPU is loud under load. `agentic gpu-gate` is the hard rule every GPU user
+reads: GPU work is allowed only while the gate is **open**. It is **closed** while
+
+- a Steam game runs: a process with `SteamLaunch AppId=N` in its command line (Steam's `reaper`, as
+  `~/.local/share/Steam/logs/gameprocess_log.txt` shows it) or `SteamAppId=N` in its environment, N > 0. The Steam
+  client itself (`steam`, `steamwebhelper`) is ignored: Steam open without a game is fine;
+- dunst notifications are paused (`dunstctl is-paused`): waybar's notifications button runs `hyperspace notify toggle`
+  = `dunstctl set-paused toggle`, so do-not-disturb is also the GPU's quiet mode. A dunst that does not answer counts
+  as not paused;
+- `agentic gpu-gate override off` is set (`on` forces it open, `auto` goes back to detection; kept in
+  `$XDG_STATE_HOME/agentic/gpu-gate.override`, survives reboots).
+
+`agentic gpu-gate watch` (user unit `agentic-gpu-gate.service`) checks every 2 s and writes
+`$XDG_RUNTIME_DIR/gpu-gate.json` atomically: `{"open", "reason": "game:<appid>|dnd|override", "since", "updated",
+"override", "source"}`. It closes at once and opens only after 20 s of steady open readings (`--reopen`). On close, in
+this order: the local lane's runs pause (`autopilot local sync`, so nothing asks for a model again), `szmelc-router ctl
+disable ollama` (only on a live router: a dead one would make `ctl` edit the config; and only if ollama was not
+disabled by hand), `ollama stop` for every model in `ollama ps` — and again on every check while closed. On open:
+`ctl enable ollama` if the gate disabled it, then the lane resumes. Readers whose state file is older than 10 s
+detect the gate themselves (`source: live`), so a stopped watcher never opens it.
+
+```sh
+agentic gpu-gate                    # open (watcher, since 18:02:11) | closed game:312520 (watcher)
+agentic gpu-gate status -q && …     # exit 0 open, 1 closed
+agentic gpu-gate wait --timeout 1h  # block until open
+systemctl --user enable --now agentic-gpu-gate.service
+```
+
+## Local lane
+
+One local model on the GPU as a 24/7 worker: queue tasks (tag `autopilot`) with one of `local_lane.tags` (`via-local`,
+`local`; they beat the WrAPI lane's tags) run as `wrapi agent` runs on **one** local driver (`local_lane.driver`, an
+`api.kind: "openai"` WrAPI driver for ollama at `http://127.0.0.1:11434/v1` serving `local_lane.model`), one at a time
+(`max: 1`, one GPU), outside the Claude budget, whenever the [GPU gate](#gpu-gate) is open. Each tick keeps the lane
+busy while the gate is open and tasks wait. Opt-in:
+
+```json
+"local_lane": {"enabled": true, "driver": "ollama-lane", "model": "orcarouter/Qwen3.8-27B-Uncensored:q6_K"}
+```
+
+- **Gate closed**: no new runs; running ones are stopped resumably (`wrapi agent stop`, row status `paused`, the task
+  stays claimed and keeps its slot) and resumed with `wrapi agent resume RUN --bg` when it opens. Local tasks wait;
+  they never fall back to Claude while the gate is shut. A run interrupted by a reboot is resumed too.
+- **Isolation** as on the WrAPI lane: a fresh dir under `out_dir`, or for a task with a `repo: PATH` line a fresh
+  worktree on branch `local/<ID>-<attempt>` from `origin/main`; no `--net`; never a push, merge, tag or `done`.
+- **Private tasks** may run here (`private: true`, the default): the run gets `--depth 0` (no `@delegate` helpers),
+  so nothing of it leaves the machine. Other runs may hand dull sub-parts to WrAPI helpers; their brief has no home
+  paths. The driver is never a list, `pool` or `auto` (those fail over to web sites); retries stay on it.
+- **ATOMIC progress**: every run dir has `progress.md`, append-only. The brief (`local.md`) makes the agent append one
+  short paragraph per step at once; the lane appends one per event (start, pause, resume, end). After a pause the
+  agent goes on from its tail.
+- **End**: done → back to the Claude lane tagged `verify` + `via-local-done` (`verify-diff` for a worktree); a failed
+  run retries (`attempts`, default 2), then Claude takes the task. Three runs in a row that die within 2 min stop the
+  lane (`local start` resumes it).
+- **Harness**: `LocalAgents` (Prepare, Start, Runs, Stop, Resume, Remove) is the seam; the built-in one is `wrapi
+  agent` (`harness: "wrapi"`, `cmd`, `addr`). szmelc-code or szajs-code plug in behind the same interface (T-0289).
+- The WrAPI server loads drivers at start: after adding a driver to `~/.config/wrapi/drivers/`, restart it.
+
 ## Tests
 
 `go test ./internal/autopilot` runs every tick path against stand-ins for all external commands. The engine replaces a
@@ -201,7 +263,9 @@ AUTOPILOT_LEGACY=/path/to/prototype AUTOPILOT_LEGACY_CONFIG=~/.config/agentic/au
 
 ## Known gaps
 
-- Only Claude Code workers (through `centrala`) and WrAPI agents (the lane), and only systemd.
+- Only Claude Code workers (through `centrala`), WrAPI agents and the local lane (`wrapi agent` on a local driver), and only systemd.
+- Local runs pause/resume on the gate at a step boundary of WrAPI's agent; a reply in flight is cut (the model is
+  stopped), and the resumed run starts a new chat with a hand-over.
 - The TUI tab does not show the WrAPI lane yet (`autopilot status` and `autopilot wrapi` do).
 - A lane run cannot reach the network for commands; research rests on what the web AI itself looks up.
 - The budget is one Claude subscription; limits of other providers ([army](agentic-army.md)) are not used yet.
