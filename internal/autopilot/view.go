@@ -42,6 +42,7 @@ type View struct {
 	Workers  []Worker     `json:"workers"`
 	Queue    []Queued     `json:"queue"`
 	Lane     *LaneView    `json:"wrapi_lane,omitempty"`
+	Local    *LocalView   `json:"local_lane,omitempty"`
 	Log      []string     `json:"log"`
 	Errors   []string     `json:"errors,omitempty"`
 }
@@ -100,6 +101,7 @@ func (e *Engine) Look(ctx context.Context, logLines int) View {
 		}
 	}
 	v.Lane = e.laneView(tasks)
+	v.Local = e.localView(ctx, tasks)
 	return v
 }
 

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Szmelc-INC/Agentic-101/internal/budget/plan"
+	"github.com/Szmelc-INC/Agentic-101/internal/gpugate"
 )
 
 // run executes a command; a failure carries the last line of its stderr.
@@ -330,14 +331,94 @@ func (w CLIWrapi) Remove(ctx context.Context, ws Workspace) error {
 	return os.RemoveAll(ws.Dir)
 }
 
+// CLILocal is LocalAgents over `wrapi agent` with one local driver:
+//
+//	wrapi [--addr A] agent start --json --steps N --timeout T --patience P --driver D [--depth 0] -C DIR - <BRIEF
+//	wrapi agent stop RUN · wrapi agent resume RUN --bg · wrapi agent ps --json
+//
+// One driver, never a list (a list fails over to web sites); a private task
+// gets --depth 0 (no @delegate helpers). Never --net, --ro or --runner.
+type CLILocal struct{ Cmd, Addr string }
+
+func (l CLILocal) agent(verb string, args ...string) []string {
+	a := []string{"agent", verb}
+	if l.Addr != "" {
+		a = append(a, "--addr", l.Addr)
+	}
+	return append(a, args...)
+}
+
+// StartArgs is the argv of one start (tests check it).
+func (l CLILocal) StartArgs(s LocalStart) []string {
+	a := []string{"--json", "--no-color", "--steps", strconv.Itoa(s.Steps), "--timeout", s.Timeout, "--patience", s.Patience,
+		"--driver", s.Driver}
+	if s.Private {
+		a = append(a, "--depth", "0")
+	}
+	return l.agent("start", append(a, "-C", s.Dir, "-")...)
+}
+
+// Prepare implements LocalAgents (the same fresh dir or worktree as the WrAPI lane).
+func (l CLILocal) Prepare(ctx context.Context, ws Workspace) error {
+	return CLIWrapi{}.Prepare(ctx, ws)
+}
+
+// Start implements LocalAgents.
+func (l CLILocal) Start(ctx context.Context, s LocalStart) (string, error) {
+	if s.Driver == "" || strings.ContainsAny(s.Driver, ", ") || s.Driver == "pool" || strings.HasPrefix(s.Driver, "auto") {
+		return "", fmt.Errorf("local lane: driver %q: one local driver only", s.Driver)
+	}
+	b, err := runIn(ctx, strings.NewReader(s.Brief), nil, l.Cmd, l.StartArgs(s)...)
+	if err != nil {
+		return "", err
+	}
+	var r struct{ ID string }
+	if err := json.Unmarshal(b, &r); err != nil || r.ID == "" {
+		return "", fmt.Errorf("%s agent start --json: no run id in %q", l.Cmd, strings.TrimSpace(string(b)))
+	}
+	return r.ID, nil
+}
+
+// Runs implements LocalAgents.
+func (l CLILocal) Runs(ctx context.Context) ([]WrapiRun, error) {
+	return CLIWrapi{Cmd: l.Cmd}.Runs(ctx)
+}
+
+// Stop implements LocalAgents.
+func (l CLILocal) Stop(ctx context.Context, id string) error {
+	_, err := run(ctx, nil, l.Cmd, l.agent("stop", "--no-color", id)...)
+	return err
+}
+
+// Resume implements LocalAgents.
+func (l CLILocal) Resume(ctx context.Context, id string) error {
+	_, err := run(ctx, nil, l.Cmd, l.agent("resume", "--no-color", "--bg", id)...)
+	return err
+}
+
+// Remove implements LocalAgents.
+func (l CLILocal) Remove(ctx context.Context, ws Workspace) error { return CLIWrapi{}.Remove(ctx, ws) }
+
 // New builds the engine with the built-in contracts.
 func New(cfg Config) *Engine {
 	var w WrapiAgents
 	if cfg.Wrapi.Enabled {
 		w = CLIWrapi{Cmd: cfg.Wrapi.Cmd}
 	}
+	var l LocalAgents
+	if cfg.Local.Enabled {
+		l = CLILocal{Cmd: cfg.Local.Cmd, Addr: cfg.Local.Addr}
+	}
+	gate := cfg.Local.Gate
+	if gate == "" {
+		gate = gpugate.StatePath()
+	}
 	return &Engine{
-		Wrapi:  w,
+		Wrapi: w,
+		Local: l,
+		Gate: func(ctx context.Context) gpugate.State {
+			return gpugate.Current(ctx, gate, gpugate.StateDir(), gpugate.DefaultProbe(), time.Now())
+		},
 		Cfg:    cfg,
 		St:     State{Dir: cfg.StateDir, Now: time.Now},
 		Tasks:  SzTasks{Cmd: cfg.Commands.Tasks, By: cfg.Assignee},
@@ -355,6 +436,9 @@ func (e *Engine) DryRun(w io.Writer) {
 	e.Units = dryUnits{e.Units, w}
 	if e.Wrapi != nil {
 		e.Wrapi = dryWrapi{e.Wrapi, w}
+	}
+	if e.Local != nil {
+		e.Local = dryLocal{e.Local, w}
 	}
 	e.Notify = dryNotify{w}
 }
@@ -395,6 +479,36 @@ func (d dryWrapi) Start(_ context.Context, s WrapiStart) (string, error) {
 }
 
 func (d dryWrapi) Remove(_ context.Context, ws Workspace) error {
+	fmt.Fprintf(d.w, "remove  %s\n", ws.Dir)
+	return nil
+}
+
+type dryLocal struct {
+	LocalAgents
+	w io.Writer
+}
+
+func (d dryLocal) Prepare(_ context.Context, ws Workspace) error {
+	fmt.Fprintf(d.w, "prepare %s repo=%s branch=%s files=%d\n", ws.Dir, ws.Repo, ws.Branch, len(ws.Files))
+	return nil
+}
+
+func (d dryLocal) Start(_ context.Context, s LocalStart) (string, error) {
+	fmt.Fprintf(d.w, "local   start driver=%s model=%s private=%v dir=%s brief=%d chars\n", s.Driver, s.Model, s.Private, s.Dir, len(s.Brief))
+	return "dry-run", nil
+}
+
+func (d dryLocal) Stop(_ context.Context, run string) error {
+	fmt.Fprintf(d.w, "local   stop %s\n", run)
+	return nil
+}
+
+func (d dryLocal) Resume(_ context.Context, run string) error {
+	fmt.Fprintf(d.w, "local   resume %s\n", run)
+	return nil
+}
+
+func (d dryLocal) Remove(_ context.Context, ws Workspace) error {
 	fmt.Fprintf(d.w, "remove  %s\n", ws.Dir)
 	return nil
 }

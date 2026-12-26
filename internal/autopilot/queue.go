@@ -94,16 +94,41 @@ func (s State) SetScore(id string, v Score, why string) error {
 // resumed (doing) → top tier → rank → prio → source order. all also keeps
 // tasks whose deps are still open.
 func (c Config) Rank(tasks []Task, scores map[string]Score, all bool) []Item {
-	return c.rank(tasks, scores, all, false)
+	return c.rank(tasks, scores, all, LaneClaude)
 }
 
 // LaneQueue is the WrAPI lane's queue: queue tasks the lane takes (see
 // Wrapi.takes), deps done, in the same order. Rank leaves them out.
 func (c Config) LaneQueue(tasks []Task, scores map[string]Score) []Item {
-	return c.rank(tasks, scores, false, true)
+	return c.rank(tasks, scores, false, LaneWrapi)
 }
 
-func (c Config) rank(tasks []Task, scores map[string]Score, all, lane bool) []Item {
+// LocalQueue is the local lane's queue (see Local.takes), same order. Its
+// tasks wait while the GPU gate is closed: they never fall back to Claude.
+func (c Config) LocalQueue(tasks []Task, scores map[string]Score) []Item {
+	return c.rank(tasks, scores, false, LaneLocal)
+}
+
+// Lanes a queue task can run on.
+const (
+	LaneClaude = ""
+	LaneWrapi  = "wrapi"
+	LaneLocal  = "local"
+)
+
+// LaneOf is the lane of a queue task: the local lane's tags win over the
+// WrAPI lane's (a private task never reaches WrAPI, see Wrapi.takes).
+func (c Config) LaneOf(t Task) string {
+	switch {
+	case c.Local.takes(t):
+		return LaneLocal
+	case c.Wrapi.takes(t):
+		return LaneWrapi
+	}
+	return LaneClaude
+}
+
+func (c Config) rank(tasks []Task, scores map[string]Score, all bool, lane string) []Item {
 	done, wanted := map[string]bool{}, map[string]int{}
 	for _, t := range tasks {
 		if t.Status == "done" || (t.Kind == "q" && t.Status == "answered") {
@@ -118,7 +143,7 @@ func (c Config) rank(tasks []Task, scores map[string]Score, all, lane bool) []It
 	var out []Item
 	for _, t := range tasks {
 		open := t.Status == "todo" || t.Status == "inbox" || (t.Status == "doing" && t.Assignee == c.Assignee)
-		if t.Kind != "task" || !open || !slices.Contains(t.Tags, c.Tag) || c.Wrapi.takes(t) != lane {
+		if t.Kind != "task" || !open || !slices.Contains(t.Tags, c.Tag) || c.LaneOf(t) != lane {
 			continue
 		}
 		if !all && slices.ContainsFunc(t.Deps, func(d string) bool { return !done[d] }) {

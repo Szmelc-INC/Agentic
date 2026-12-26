@@ -107,9 +107,12 @@ func (e *Engine) reviewOnLane() bool {
 // LaneMax is the lane cap: state file, else config.
 func (e *Engine) LaneMax() int { return int(e.St.Int("wrapi/max", int64(e.Cfg.Wrapi.Max))) }
 
-func (e *Engine) laneRuns() []laneRun {
+func (e *Engine) laneRuns() []laneRun { return e.runsAt("wrapi") }
+
+// runsAt reads <lane>/runs.tsv.
+func (e *Engine) runsAt(lane string) []laneRun {
 	var out []laneRun
-	b, _ := os.ReadFile(e.St.path("wrapi/runs.tsv"))
+	b, _ := os.ReadFile(e.St.path(lane + "/runs.tsv"))
 	for _, l := range strings.Split(string(b), "\n") {
 		f := strings.Split(l, "\t")
 		if len(f) < 9 {
@@ -122,13 +125,15 @@ func (e *Engine) laneRuns() []laneRun {
 	return out
 }
 
-func (e *Engine) saveRuns(rows []laneRun) error {
+func (e *Engine) saveRuns(rows []laneRun) error { return e.saveRunsAt("wrapi", rows) }
+
+func (e *Engine) saveRunsAt(lane string, rows []laneRun) error {
 	rows = rows[max(0, len(rows)-laneKeepRows):]
 	var b strings.Builder
 	for _, r := range rows {
 		fmt.Fprintf(&b, "%s\t%s\t%s\t%d\t%d\t%s\t%s\t%s\t%s\n", r.Task, r.Run, r.Driver, r.Attempt, r.Started, r.Status, r.Dir, r.Branch, r.Repo)
 	}
-	return e.St.Put("wrapi/runs.tsv", strings.TrimSuffix(b.String(), "\n"))
+	return e.St.Put(lane+"/runs.tsv", strings.TrimSuffix(b.String(), "\n"))
 }
 
 func activeRun(rows []laneRun, id string) bool {

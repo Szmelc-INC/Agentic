@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Szmelc-INC/Agentic-101/internal/budget/plan"
+	"github.com/Szmelc-INC/Agentic-101/internal/gpugate"
 )
 
 // Engine makes the scheduling decisions; all effects go through the contracts.
@@ -18,8 +19,10 @@ type Engine struct {
 	Budget Budget
 	Units  Units
 	Notify Notifier
-	Wrapi  WrapiAgents         // the WrAPI lane; nil = off
-	Env    func(string) string // AP_MODE and AP_MAX beat the state files
+	Wrapi  WrapiAgents                         // the WrAPI lane; nil = off
+	Local  LocalAgents                         // the local lane; nil = off
+	Gate   func(context.Context) gpugate.State // the GPU quiet gate; nil = closed
+	Env    func(string) string                 // AP_MODE and AP_MAX beat the state files
 }
 
 func (e *Engine) getenv(k string) string {
@@ -251,14 +254,20 @@ func (e *Engine) Tick(ctx context.Context) error {
 	if e.St.Has("stopped") {
 		return nil
 	}
-	// The WrAPI lane first: the Claude budget below (plan, guard, ranker gate, drain) does not limit it.
+	// The lanes first: the Claude budget below (plan, guard, ranker gate, drain) does not limit them.
 	var tasks []Task
 	listed := false
-	if e.laneOn() && !e.St.Has("wrapi/stopped") {
+	if wl := e.laneOn() && !e.St.Has("wrapi/stopped"); wl || e.localOn() {
 		listed = true
 		if tasks, err = e.listTasks(ctx); err == nil {
-			e.laneTick(ctx, tasks)
-			tasks, err = e.Tasks.List(ctx)
+			if wl {
+				e.laneTick(ctx, tasks)
+				tasks, err = e.Tasks.List(ctx)
+			}
+			if err == nil && e.localOn() {
+				e.localTick(ctx, tasks)
+				tasks, err = e.Tasks.List(ctx)
+			}
 		}
 	}
 	p, perr := e.plan(ctx, true)
