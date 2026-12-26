@@ -418,18 +418,26 @@ func (e *Engine) trickle(ctx context.Context, p plan.Result, mode, effort string
 
 // Ended records the end of a worker run (systemd ExecStopPost). Two runs in a
 // row that fail within 5 minutes stop the autopilot; a run during a budget
-// hold does not count as an attempt.
+// hold does not count as an attempt, and a short run that left its task done
+// or blocked is a result, not a failure, whatever its exit status.
 func (e *Engine) Ended(ctx context.Context, id, result string) error {
 	if err := e.St.Init(); err != nil {
 		return err
 	}
 	now := e.St.Now().Unix()
 	d := now - e.St.Int("runs/"+id+".start", now)
+	fast := d < 300 && result != "" && result != "success"
+	if fast && !IsRole(id) {
+		if st := e.taskStatus(ctx, id); st == "done" || st == "blocked" || st == "dropped" {
+			e.St.Log("short run %s (%ds, %s) left the task %s: not a failure", id, d, result, st)
+			fast = false
+		}
+	}
 	switch {
 	case e.St.Has("hold"):
 		e.St.Log("ended %s after %d min (budget hold, not counted)", id, d/60)
 		return nil
-	case d < 300 && result != "" && result != "success":
+	case fast:
 		n := e.St.Int("fastfail", 0) + 1
 		_ = e.St.Put("fastfail", n)
 		e.St.Log("ended %s after %ds (fast failure %d)", id, d, n)
@@ -445,4 +453,18 @@ func (e *Engine) Ended(ctx context.Context, id, result string) error {
 		e.St.Log("ended %s after %d min", id, d/60)
 	}
 	return e.Units.Kick(ctx)
+}
+
+// taskStatus is the status of task id ("" when unknown).
+func (e *Engine) taskStatus(ctx context.Context, id string) string {
+	tasks, err := e.Tasks.List(ctx)
+	if err != nil {
+		return ""
+	}
+	for _, t := range tasks {
+		if t.ID == id {
+			return t.Status
+		}
+	}
+	return ""
 }

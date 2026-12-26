@@ -180,3 +180,28 @@ func (s State) lock(name string, wait bool) (release func(), ok bool, err error)
 	}
 	return func() { f.Close() }, true, nil
 }
+
+// Since returns the log lines stamped at or after t (from the last 1 MiB).
+func (s State) Since(t time.Time) []string {
+	f, err := os.Open(s.LogPath())
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	const window = 1 << 20
+	if fi, err := f.Stat(); err == nil && fi.Size() > window {
+		_, _ = f.Seek(-window, io.SeekEnd)
+	}
+	b, _ := io.ReadAll(f)
+	var out []string
+	for _, l := range strings.Split(strings.TrimRight(string(b), "\n"), "\n") {
+		if len(l) < len(time.DateTime) {
+			continue
+		}
+		at, err := time.ParseInLocation(time.DateTime, l[:len(time.DateTime)], t.Location())
+		if err == nil && !at.Before(t) {
+			out = append(out, l)
+		}
+	}
+	return out
+}

@@ -83,13 +83,13 @@ It is not a sandbox: what a worker may do is decided by the permission settings 
    updates the 7-day goals and adds the next tasks to the queue. With `review` in `wrapi_lane.roles` (default) it runs
    on the WrAPI lane instead; on Claude only while the lane is off or stopped, or after the lane failed it 3 times.
 
-Two workers in a row that fail within 5 minutes stop the autopilot and send a notification. `start` resumes it.
+Two workers in a row that fail within 5 minutes stop the autopilot and send a notification. A short run that left its task done, blocked or dropped is a result, not a failure, whatever its exit status. `start` resumes it.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `autopilot`, `autopilot status [--json]` | plan, limits, workers, queue, log tail |
+| `autopilot`, `autopilot status [--json]` | plan, limits, 24h summary (ended/done/blocked, fast failures with ids, HOLD/KILL/FAILED), workers, queue, log tail |
 | `tick [--dry-run]` | one pass |
 | `stop`, `start`, `kick` | pause spawning, resume, run a tick now |
 | `mode [AUTO\|ECO\|NORMAL\|HIGH\|MAX]` | base model and effort; `AUTO` follows the budget tier |

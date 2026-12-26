@@ -161,6 +161,10 @@ var scenarios = []scenario{
 	{name: "ended long failure", ended: []string{"T-0001", "timeout"}, state: ranked("runs/T-0001.start", "@-900", "runs/T-0001", "2"), want: []string{"file runs/T-0001 3"}},
 	{name: "ended fast failure", ended: []string{"T-0001", "exit-code"}, state: ranked("runs/T-0001.start", "@-60"), want: []string{"fast failure 1", "start --no-block"}},
 	{name: "ended second fast failure", ended: []string{"T-0001", "exit-code"}, state: ranked("runs/T-0001.start", "@-60", "fastfail", "1"), want: []string{"file stopped", "-t autopilot stopped"}, not: []string{"start --no-block"}},
+	{name: "ended fast but done", ended: []string{"T-0001", "exit-code"}, tasks: []Task{task("T-0001", "done", "P2", "autopilot")},
+		state: ranked("runs/T-0001.start", "@-240", "fastfail", "1"), want: []string{"not a failure", "file fastfail 0", "start --no-block"}, not: []string{"file stopped"}},
+	{name: "ended fast, still doing", ended: []string{"T-0001", "exit-code"}, tasks: []Task{task("T-0001", "doing", "P2", "autopilot")},
+		state: ranked("runs/T-0001.start", "@-60", "fastfail", "1"), want: []string{"file stopped"}},
 	{name: "ended in hold", ended: []string{"T-0001", "exit-code"}, state: ranked("hold", "", "runs/T-0001.start", "@-60"), want: []string{"not counted"}, not: []string{"start --no-block"}},
 }
 

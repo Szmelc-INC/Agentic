@@ -12,6 +12,7 @@ with a token meter. Protocol facts below were read from the CLI bundle and check
 | `zcode run [prompt...]` | new session in `--cwd`, send the prompt (args, or stdin when none or `-`), wait for the turn to end, print the response or the result JSON (`--json`) | model quota; adds one session to ZCode history |
 | `zcode usage <session-id>` | `session/usage` token meter of any stored session; an unknown id is an error (exit 1) | none |
 | `zcode sessions [--limit N]` | `session/list`, newest first (default 20, `0` = all) | none |
+| `zcode token [--raw] [--fresh]` | mint a GLM coding-plan bearer token from the desktop login (see Coding-plan token); prints metadata, `--raw` the token | one mint call, no model quota |
 
 `run` flags:
 
@@ -104,7 +105,7 @@ So a headless run needs one of:
   answer schema; which provider types honour it is unverified, see Known gaps), or
 - `zcode login` plus the plain CLI (`zcode -p`), which this driver does not use.
 
-The driver never reads the desktop app's stored credentials.
+`run` never reads the desktop app's stored credentials; only `zcode token` does (below).
 
 What `~/.zcode` actually holds (checked 2026-12-26, T-0274, ZCode 4.2.1 / CLI 0.18.4): there is **no static
 Z.ai API key** to hand to `--api-key-env`.
@@ -131,7 +132,33 @@ host mode the server's account source starts empty and is filled only when the c
 sees no entitled account provider and may reject the default model before it ever asks for headers. An API-key
 provider (`zai-api`, `bigmodel-api`) plus `--api-key-env` is the more plausible headless path.
 
+## Coding-plan token (`zcode token`, T-0274)
+
+Read from ZCode 4.2.1 (`resources/glm/zcode.cjs`), the same flow the desktop app runs:
+
+1. Decrypt `~/.zcode/v2/credentials.json` in memory (key via `secret-tool`, see above).
+2. `oauth:zai:access_token` is already the business login token (the app trades the OAuth token for it with
+   `POST https://api.z.ai/api/auth/z/login` at login time).
+3. Take the `project-key-location:v2:` entry whose scope's account id equals `oauth:zai:user_info.user_id`
+   (`v1` entries belong to older logins).
+4. `POST https://api.z.ai/api/biz/v1/organization/{org}/projects/{proj}/api_keys/{apiKeyId}/access_tokens`
+   with `Authorization: Bearer <login token>` and `{"clientType":"zcode","clientVersion":"4.2.1"}`. The answer is
+   `{code, data:{enable, accessToken, tokenType:"Bearer", expiresIn, expiresAt}}`.
+
+The token is cached 0600 at `$XDG_RUNTIME_DIR/agentic/zcode-glm.json` and reused until 5 min before expiry. The
+desktop app's account provider sends it to `anthropic-messages` at `https://api.z.ai/api/anthropic`. Request
+signing (`ClientRequestSigningV4`) fails open in the app, so unsigned calls are expected to work. Errors never
+include the token or the login.
+
+Planned wiring (unverified until the first live mint): a szmelc-router `openailike` provider with
+`base_url: https://api.z.ai/api/coding/paas/v4` and `key_env: ZCODE_GLM_TOKEN`, filled from
+`agentic zcode token --raw` before the router starts.
+
 ## Known gaps
+
+- `zcode token` is tested only against a fake server: the first live mint was held back for Sernik's approval
+  (T-0274). The token lifetime, and whether the token also works on the OpenAI-style `coding/paas/v4` endpoint
+  and not only on `api/anthropic`, are unverified.
 
 - No live prompt turn has been run yet: the full flow is tested against a fake server built from the extracted
   schemas, the read-only calls (`sessions`, `usage`) against the real server.
