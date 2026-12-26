@@ -2,6 +2,7 @@ package gpugate
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -223,5 +224,25 @@ func TestHookTimeoutStillStopsModels(t *testing.T) {
 	a.change(context.Background(), State{Open: false, Reason: ReasonDND}, false)
 	if !slices.Contains(r.calls, "ollama stop orcarouter/Qwen3.8-27B-Uncensored:q6_K") {
 		t.Fatalf("models not stopped: %q", r.calls)
+	}
+}
+
+// A dead ollama while the gate is closed must not flood the journal: one line.
+func TestOllamaDownLoggedOnce(t *testing.T) {
+	dir := t.TempDir()
+	var logs []string
+	a := DefaultActions(dir)
+	a.Run = func(context.Context, string, ...string) ([]byte, error) { return nil, os.ErrNotExist }
+	a.Alive = func(context.Context, string) ([]string, bool) { return nil, false }
+	a.Log = func(f string, v ...any) { logs = append(logs, fmt.Sprintf(f, v...)) }
+	game := proc(t, map[int][3][]string{7: {{"reaper"}, {"reaper", "SteamLaunch", "AppId=70"}, nil}})
+	w := &Watcher{Path: filepath.Join(dir, "run", "gpu-gate.json"), Dir: dir, Probe: Probe{Proc: game}, Act: a, Now: time.Now}
+	for i := 0; i < 4; i++ {
+		if s := w.Step(context.Background()); s.Open {
+			t.Fatalf("step %d: open", i)
+		}
+	}
+	if n := strings.Count(strings.Join(logs, "\n"), "ollama ps"); n != 1 {
+		t.Fatalf("`ollama ps` logged %d times in %d lines, want once: %q", n, len(logs), logs)
 	}
 }

@@ -244,12 +244,14 @@ type Actions struct {
 	Alive     func(ctx context.Context, url string) (disabled []string, ok bool)     // nil = GET <url>/v1/control
 	Hook      func(ctx context.Context, s State) error                               // lanes; nil = none
 	Log       func(format string, a ...any)
-	Dir       string // the router marker lives here
+	Dir       string  // the router marker lives here
+	psErr     *string // last `ollama ps` error logged while it repeats (DefaultActions sets it)
 }
 
 // DefaultActions: ollama + szmelc-router at its default address.
 func DefaultActions(dir string) Actions {
-	return Actions{Ollama: "ollama", Router: "szmelc-router", RouterURL: "http://127.0.0.1:8788", Provider: "ollama", Dir: dir}
+	ps := ""
+	return Actions{Ollama: "ollama", Router: "szmelc-router", RouterURL: "http://127.0.0.1:8788", Provider: "ollama", Dir: dir, psErr: &ps}
 }
 
 func (a Actions) logf(f string, v ...any) {
@@ -338,8 +340,11 @@ func parsePS(out string) []string {
 func (a Actions) stopModels(ctx context.Context) {
 	names, err := a.Loaded(ctx)
 	if err != nil {
-		a.logf("gpu-gate: ollama ps: %v", err)
+		a.psOnce(err)
 		return
+	}
+	if a.psErr != nil {
+		*a.psErr = ""
 	}
 	for _, n := range names {
 		if _, err := a.run(ctx, a.Ollama, "stop", n); err != nil {
@@ -348,6 +353,20 @@ func (a Actions) stopModels(ctx context.Context) {
 			a.logf("gpu-gate: ollama stop %s", n)
 		}
 	}
+}
+
+// psOnce logs an `ollama ps` error once while the same error repeats: the
+// watcher asks on every check while the gate is closed (every 2 s).
+func (a Actions) psOnce(err error) {
+	if a.psErr == nil {
+		a.logf("gpu-gate: ollama ps: %v", err)
+		return
+	}
+	if *a.psErr == err.Error() {
+		return
+	}
+	*a.psErr = err.Error()
+	a.logf("gpu-gate: ollama ps: %v", err)
 }
 
 // router takes the provider out of routing on close and puts it back on open,
