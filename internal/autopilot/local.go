@@ -226,8 +226,10 @@ func (e *Engine) localStart(ctx context.Context, rows []laneRun, t Task, attempt
 	ws := Workspace{Dir: filepath.Join(l.OutDir, t.ID, fmt.Sprintf("%d-%d", attempt, now.Unix()))}
 	text, err := e.Tasks.Show(ctx, t.ID)
 	var brief string
+	var ro []string
 	if err == nil {
 		body, repo := taskBody(text)
+		body, ro = roDirs(body)
 		if repo != "" {
 			ws.Repo = expand(repo)
 			ws.Branch = fmt.Sprintf("local/%s-%d", t.ID, attempt)
@@ -253,7 +255,7 @@ func (e *Engine) localStart(ctx context.Context, rows []laneRun, t Task, attempt
 	}
 	if err == nil {
 		run, err = e.Local.Start(ctx, LocalStart{Dir: ws.Dir, Driver: l.Driver, Model: l.Model, Brief: brief, Steps: l.Steps,
-			Timeout: l.Timeout, Patience: l.Patience, Private: private(t)})
+			Timeout: l.Timeout, Patience: l.Patience, Private: private(t), RO: ro})
 	}
 	if err != nil {
 		e.St.Log("local start FAILED %s: %v", t.ID, err)
@@ -523,4 +525,62 @@ func (e *Engine) LocalClean(ctx context.Context, id string) ([]string, error) {
 		e.St.Log("local clean %s: %d dirs by %s", id, len(gone), who())
 	}
 	return gone, errors.Join(append(errs, e.saveRunsAt("local", rows))...)
+}
+
+// roDirs takes the `ro: PATH[,PATH…]` lines out of a task body: directories a
+// local run may read (never write). Missing dirs are dropped.
+func roDirs(body string) (string, []string) {
+	var keep []string
+	var dirs []string
+	for _, ln := range strings.Split(body, "\n") {
+		v, ok := strings.CutPrefix(strings.TrimSpace(ln), "ro:")
+		if !ok {
+			keep = append(keep, ln)
+			continue
+		}
+		for _, d := range strings.Split(v, ",") {
+			if d = expand(strings.TrimSpace(d)); filepath.IsAbs(d) && !slices.Contains(dirs, d) {
+				if fi, err := os.Stat(d); err == nil && fi.IsDir() {
+					dirs = append(dirs, d)
+				}
+			}
+		}
+	}
+	return strings.TrimSpace(strings.Join(keep, "\n")), dirs
+}
+
+// LocalAdopt books a run started elsewhere (the interim runner) as the lane's
+// active run of id, so the lane follows it: pause/resume on the gate, verify on
+// the end. The task is claimed for the lane.
+func (e *Engine) LocalAdopt(ctx context.Context, id, run, dir string) error {
+	if !e.localOn() {
+		return errors.New("local lane disabled (local_lane.enabled in the config)")
+	}
+	if !taskID.MatchString(id) || run == "" {
+		return errors.New("want a task id and a run id")
+	}
+	if err := e.St.Init(); err != nil {
+		return err
+	}
+	release, _, err := e.St.lock("local/lock", true)
+	if err != nil {
+		return err
+	}
+	defer release()
+	rows := e.runsAt("local")
+	if slices.ContainsFunc(rows, func(r laneRun) bool { return r.Run == run }) {
+		return fmt.Errorf("run %s is already the lane's", run)
+	}
+	attempt := 1
+	if c := cycle(rows, id); len(c) > 0 {
+		attempt = c[len(c)-1].Attempt + 1
+	}
+	rows = append(rows, laneRun{Task: id, Run: run, Driver: e.Cfg.Local.Driver, Attempt: attempt, Started: e.St.Now().Unix(),
+		Status: "active", Dir: dir})
+	if err := e.saveRunsAt("local", rows); err != nil {
+		return err
+	}
+	progress(dir, "run %s adopted by the autopilot local lane", run)
+	e.St.Log("local adopt %s run=%s by %s", id, run, who())
+	return e.Tasks.Set(ctx, id, []string{"status=doing", "assignee=" + e.Cfg.Local.Assignee}, "local lane adopted run "+run)
 }

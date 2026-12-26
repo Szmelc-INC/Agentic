@@ -72,7 +72,7 @@ func localEngine(t *testing.T, p plan.Result, tasks ...Task) (*Engine, *fakeUnit
 
 func TestLocalConfig(t *testing.T) {
 	l := DefaultConfig().Local
-	if l.Enabled || l.Max != 1 || l.Model != "orcarouter/Qwen3.8-27B-Uncensored:q6_K" || !l.Private ||
+	if l.Enabled || l.Max != 1 || l.Model != "srchmnmichael/Qwen3.8-Uncensored:q4_K_M" || l.Driver != "ollama-uncensored" || !l.Private ||
 		!slices.Equal(l.Tags, []string{"via-local", "local"}) || l.Assignee != "local" || l.Harness != "wrapi" {
 		t.Fatalf("defaults: %+v", l)
 	}
@@ -162,7 +162,7 @@ func TestLocalGateSpawn(t *testing.T) {
 		t.Fatalf("open gate: local %d (want 1, max 1), claude %v", len(l.starts), claude())
 	}
 	s := l.starts[0]
-	if s.Driver != "ollama-lane" || s.Private || !strings.Contains(s.Brief, "progress.md") || !strings.Contains(s.Brief, "@delegate") {
+	if s.Driver != "ollama-uncensored" || s.Private || !strings.Contains(s.Brief, "progress.md") || !strings.Contains(s.Brief, "@delegate") {
 		t.Fatalf("start %+v", s)
 	}
 	b, err := os.ReadFile(filepath.Join(s.Dir, "progress.md"))
@@ -190,7 +190,7 @@ func TestLocalPauseResume(t *testing.T) {
 	dir := filepath.Join(e.Cfg.Local.OutDir, "T-0001", "1-1")
 	_ = os.MkdirAll(dir, 0o755)
 	now := time.Now().Unix()
-	if err := e.saveRunsAt("local", []laneRun{{Task: "T-0001", Run: "loc-7", Driver: "ollama-lane", Attempt: 1, Started: now - 600, Status: "active", Dir: dir}}); err != nil {
+	if err := e.saveRunsAt("local", []laneRun{{Task: "T-0001", Run: "loc-7", Driver: "ollama-uncensored", Attempt: 1, Started: now - 600, Status: "active", Dir: dir}}); err != nil {
 		t.Fatal(err)
 	}
 	l.runs = []WrapiRun{{ID: "loc-7", Status: "running"}}
@@ -243,13 +243,13 @@ func TestLocalFailRetriesSameDriverThenClaude(t *testing.T) {
 	e, _, rt, l, g := localEngine(t, plan.Result{Agents: 1, Tier: "HIGH", Src: "live"}, doing)
 	g.open = true
 	now := time.Now().Unix()
-	_ = e.saveRunsAt("local", []laneRun{{Task: "T-0001", Run: "loc-1", Driver: "ollama-lane", Attempt: 1, Started: now - 900, Status: "active"}})
+	_ = e.saveRunsAt("local", []laneRun{{Task: "T-0001", Run: "loc-1", Driver: "ollama-uncensored", Attempt: 1, Started: now - 900, Status: "active"}})
 	l.runs = []WrapiRun{{ID: "loc-1", Status: "failed", Text: "model server down"}}
 	ctx := context.Background()
 	if err := e.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(l.starts) != 1 || l.starts[0].Driver != "ollama-lane" {
+	if len(l.starts) != 1 || l.starts[0].Driver != "ollama-uncensored" {
 		t.Fatalf("retry: %+v", l.starts)
 	}
 	rows := e.runsAt("local")
@@ -269,7 +269,9 @@ func TestLocalFailRetriesSameDriverThenClaude(t *testing.T) {
 func TestCLILocalStartArgs(t *testing.T) {
 	c := CLILocal{Cmd: "wrapi", Addr: "127.0.0.1:8799"}
 	got := strings.Join(c.StartArgs(LocalStart{Dir: "/d", Driver: "ollama-lane", Steps: 0, Timeout: "4h", Patience: "10m", Private: true}), " ")
-	want := "agent start --addr 127.0.0.1:8799 --json --no-color --steps 0 --timeout 4h --patience 10m --driver ollama-lane --depth 0 -C /d -"
+	got = strings.Join(c.StartArgs(LocalStart{Dir: "/d", Driver: "ollama-lane", Steps: 0, Timeout: "4h", Patience: "10m", Private: true,
+		RO: []string{"/a", "/b"}}), " ")
+	want := "agent start --addr 127.0.0.1:8799 --json --no-color --steps 0 --timeout 4h --patience 10m --driver ollama-lane --depth 0 --ro /a --ro /b -C /d -"
 	if got != want {
 		t.Fatalf("argv\n got %s\nwant %s", got, want)
 	}
@@ -280,5 +282,28 @@ func TestCLILocalStartArgs(t *testing.T) {
 		if _, err := c.Start(context.Background(), LocalStart{Driver: d}); err == nil {
 			t.Errorf("driver %q accepted", d)
 		}
+	}
+}
+
+func TestRoDirsAndAdopt(t *testing.T) {
+	d1, d2 := t.TempDir(), t.TempDir()
+	body, ro := roDirs("Do it.\nro: " + d1 + ", " + d2 + ",/nope/x\nend")
+	if body != "Do it.\nend" || !slices.Equal(ro, []string{d1, d2}) {
+		t.Fatalf("roDirs %q %v", body, ro)
+	}
+	e, _, rt, l, g := localEngine(t, plan.Result{Agents: 1, Tier: "HIGH", Src: "live"})
+	dir := t.TempDir()
+	if err := e.LocalAdopt(context.Background(), "T-0290", "agent-1", dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.LocalAdopt(context.Background(), "T-0290", "agent-1", dir); err == nil {
+		t.Fatal("adopted twice")
+	}
+	rows := e.runsAt("local")
+	if len(rows) != 1 || rows[0].Status != "active" || rows[0].Dir != dir || !strings.HasPrefix(rt.sets[0], "T-0290 status=doing assignee=local") {
+		t.Fatalf("adopt: %+v %q", rows, rt.sets)
+	}
+	if err := e.LocalSync(context.Background()); err != nil || !slices.Equal(l.stops, []string{"agent-1"}) || g.open {
+		t.Fatalf("adopted run not paused on a closed gate: %v %v", err, l.stops)
 	}
 }

@@ -36,7 +36,7 @@ func apLocal(e *Env) *cobra.Command {
 			"opens. Private tasks are allowed and get no helpers. A finished run goes back to the Claude lane\n" +
 			"tagged `verify`; after 2 failed runs Claude takes the task. Every run dir has an append-only\n" +
 			"progress.md. Without a subcommand it prints the lane status (docs/agentic-autopilot.md, \"Local lane\").",
-		Example: "  agentic autopilot local\n  agentic autopilot local sync\n  agentic autopilot local clean T-0042",
+		Example: "  agentic autopilot local\n  agentic autopilot local sync\n  agentic autopilot local adopt T-0290 agent-1226-2338-4a18 ~/.local/share/local-lane/out/T-0290/1798324730\n  agentic autopilot local clean T-0042",
 		Args:    cobra.NoArgs,
 		RunE:    status,
 	}
@@ -75,6 +75,17 @@ func apLocal(e *Env) *cobra.Command {
 					}
 				}
 				return say(e, "local lane cap: %d", ap.LocalMax())
+			})},
+		&cobra.Command{Use: "adopt ID RUN [DIR]", Short: "Take over a running `wrapi agent` run started elsewhere (e.g. the interim runner)", Args: cobra.RangeArgs(2, 3),
+			RunE: withAutopilot(func(cmd *cobra.Command, ap *autopilot.Engine, a []string) error {
+				dir := ""
+				if len(a) == 3 {
+					dir = a[2]
+				}
+				if err := ap.LocalAdopt(cmd.Context(), a[0], a[1], dir); err != nil {
+					return err
+				}
+				return say(e, "local lane: %s now follows run %s", a[0], a[1])
 			})},
 		&cobra.Command{Use: "clean ID", Short: "Remove the dirs of a task's ended local runs (after the review; branches stay)", Args: cobra.ExactArgs(1),
 			RunE: withAutopilot(func(cmd *cobra.Command, ap *autopilot.Engine, a []string) error {

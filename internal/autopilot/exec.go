@@ -337,7 +337,8 @@ func (w CLIWrapi) Remove(ctx context.Context, ws Workspace) error {
 //	wrapi agent stop RUN · wrapi agent resume RUN --bg · wrapi agent ps --json
 //
 // One driver, never a list (a list fails over to web sites); a private task
-// gets --depth 0 (no @delegate helpers). Never --net, --ro or --runner.
+// gets --depth 0 (no @delegate helpers); --ro only for the task's own `ro:`
+// dirs (read-only, local model only). Never --net or --runner.
 type CLILocal struct{ Cmd, Addr string }
 
 func (l CLILocal) agent(verb string, args ...string) []string {
@@ -354,6 +355,9 @@ func (l CLILocal) StartArgs(s LocalStart) []string {
 		"--driver", s.Driver}
 	if s.Private {
 		a = append(a, "--depth", "0")
+	}
+	for _, d := range s.RO {
+		a = append(a, "--ro", d)
 	}
 	return l.agent("start", append(a, "-C", s.Dir, "-")...)
 }

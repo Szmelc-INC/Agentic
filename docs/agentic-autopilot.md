@@ -229,8 +229,13 @@ One local model on the GPU as a 24/7 worker: queue tasks (tag `autopilot`) with 
 busy while the gate is open and tasks wait. Opt-in:
 
 ```json
-"local_lane": {"enabled": true, "driver": "ollama-lane", "model": "orcarouter/Qwen3.8-27B-Uncensored:q6_K"}
+"local_lane": {"enabled": true}
 ```
+
+Defaults: `driver: "ollama-uncensored"` (`~/.config/wrapi/drivers/ollama-uncensored.json`), `model:
+"srchmnmichael/Qwen3.8-Uncensored:q4_K_M"` (19 GB; one tag for everything: a swap to another 17–23 GB model is slow),
+`max: 1`, `timeout: 4h`, `attempts: 2`, `tags: ["via-local", "local"]`. **Never more than one local run**: keep `max`
+at 1 and run nothing else on the GPU beside the lane.
 
 - **Gate closed**: no new runs; running ones are stopped resumably (`wrapi agent stop`, row status `paused`, the task
   stays claimed and keeps its slot) and resumed with `wrapi agent resume RUN --bg` when it opens. Local tasks wait;
@@ -240,6 +245,8 @@ busy while the gate is open and tasks wait. Opt-in:
 - **Private tasks** may run here (`private: true`, the default): the run gets `--depth 0` (no `@delegate` helpers),
   so nothing of it leaves the machine. Other runs may hand dull sub-parts to WrAPI helpers; their brief has no home
   paths. The driver is never a list, `pool` or `auto` (those fail over to web sites); retries stay on it.
+- **Read-only context**: a task body line `ro: PATH[,PATH…]` gives the run those directories read-only (`--ro`); the
+  line itself stays out of the brief.
 - **ATOMIC progress**: every run dir has `progress.md`, append-only. The brief (`local.md`) makes the agent append one
   short paragraph per step at once; the lane appends one per event (start, pause, resume, end). After a pause the
   agent goes on from its tail.
@@ -249,6 +256,16 @@ busy while the gate is open and tasks wait. Opt-in:
 - **Harness**: `LocalAgents` (Prepare, Start, Runs, Stop, Resume, Remove) is the seam; the built-in one is `wrapi
   agent` (`harness: "wrapi"`, `cmd`, `addr`). szmelc-code or szajs-code plug in behind the same interface (T-0289).
 - The WrAPI server loads drivers at start: after adding a driver to `~/.config/wrapi/drivers/`, restart it.
+
+**From the interim runner** (`local-lane-interim.service`, queue `~/.local/state/local-lane/queue.txt` lines
+`TASK|ro_dir,ro_dir|depth`, current run in `.../local-lane/current` as `TASK RUN DIR`), one model at a time throughout:
+
+1. Install the new `agentic`, set `"local_lane": {"enabled": true}`, enable `agentic-gpu-gate.service`.
+2. `systemctl --user stop local-lane-interim.service` (its `wrapi agent` run is its own unit and goes on).
+3. `read -r t r d < ~/.local/state/local-lane/current && agentic autopilot local adopt "$t" "$r" "$d"`.
+4. Each queue line → tag the task `autopilot,via-local` and add `ro: <dirs>` to its body (depth 0 = mark it private,
+   or leave it: public runs may use helpers). The queue order becomes the autopilot rank (prio, scores).
+5. `systemctl --user disable local-lane-interim.service`; the timer's next tick runs the lane.
 
 ## Tests
 

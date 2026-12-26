@@ -126,10 +126,12 @@ type WrapiAgents interface {
 
 // LocalStart is one local lane run to start in the background. Private: the
 // task must not leave the machine (no helpers on web sites).
+// RO are directories the run may read (the task's `ro: PATH,…` lines).
 type LocalStart struct {
 	Dir, Driver, Model, Brief, Timeout, Patience string
 	Steps                                        int
 	Private                                      bool
+	RO                                           []string
 }
 
 // LocalAgents runs the local lane (built in: `wrapi agent` with one local

@@ -186,7 +186,7 @@ func DefaultConfig() Config {
 			Worktree: filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "wrapi-lane", "wt")},
 		// The local lane is opt-in too: "local_lane": {"enabled": true}.
 		Local: Local{Enabled: false, Tags: []string{"via-local", "local"}, Private: true, Harness: "wrapi", Cmd: "wrapi",
-			Driver: "ollama-lane", Model: "orcarouter/Qwen3.8-27B-Uncensored:q6_K", Steps: 0, Timeout: "4h", Patience: "10m",
+			Driver: "ollama-uncensored", Model: "srchmnmichael/Qwen3.8-Uncensored:q4_K_M", Steps: 0, Timeout: "4h", Patience: "10m",
 			Max: 1, Attempts: 2, Assignee: "local",
 			OutDir:   filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "local-lane", "out"),
 			Worktree: filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "local-lane", "wt")},
