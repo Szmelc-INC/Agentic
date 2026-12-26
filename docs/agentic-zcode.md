@@ -106,6 +106,25 @@ So a headless run needs one of:
 
 The driver never reads the desktop app's stored credentials.
 
+What `~/.zcode` actually holds (checked 2026-12-26, T-0274, ZCode 4.2.1 / CLI 0.18.4): there is **no static
+Z.ai API key** to hand to `--api-key-env`.
+
+- `v2/credentials.json` is AES-256-GCM per value (`enc:v2:os:<fp>:<iv>.<tag>.<ct>`). The 32-byte key sits in
+  Secret Service under service `ZCode Credential Encryption`, account = sha256 hex of the file's absolute path.
+- It holds the Z.ai OAuth access token, user info and `project-key-location` entries. Those entries carry only
+  `{organizationId, projectId, apiKeyId}`, no secrets. The app mints short-lived project tokens from them with
+  `POST …/{apiKeyId}/access_tokens`, authenticated by the OAuth login.
+- The `apiKey` values in `v2/provider_config.json` (including the provider labelled "Z.ai Coding Plan") are a
+  Google AI Studio key.
+- `zcode -p` resolves its provider config from `v2/provider_config.json`. Setting **both**
+  `ZCODE_BUILTIN_PROVIDER_CONFIG_FILE` and `ZCODE_PERSONAL_PROVIDER_CONFIG_FILE` (a copy, so the user's file
+  stays untouched) overrides it. Setting only one of the two is an error.
+- With the Google providers dropped and `config.defaultModelSelection` set to
+  `account:zai-individual-coding-plan/GLM-5.3`, `zcode -p` fails with "Select a model before sending a message".
+  So headless there are no account providers at all.
+- As a result, GLM can run headless only with a static key created in the Z.ai console (API-key provider, or
+  szmelc-router), or with a client that mints project tokens the way the desktop app does.
+
 Account providers (`account:*`, the default `--model`) are a second hurdle (code reading, unverified live): in
 host mode the server's account source starts empty and is filled only when the client pushes it with
 `provider/updateAccountConfig`, which the desktop app does from its login. A headless server therefore likely
