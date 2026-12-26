@@ -34,7 +34,7 @@ func zcodeCmd(e *Env) *cobra.Command {
 		RunE:    func(c *cobra.Command, _ []string) error { return c.Help() },
 	}
 	cmd.PersistentFlags().StringVar(&bin, "zcode-bin", "", "zcode command (default $ZCODE_BIN, else zcode on PATH)")
-	cmd.AddCommand(zcodeRunCmd(e, &bin), zcodeUsageCmd(e, &bin), zcodeSessionsCmd(e, &bin))
+	cmd.AddCommand(zcodeRunCmd(e, &bin), zcodeUsageCmd(e, &bin), zcodeSessionsCmd(e, &bin), zcodeTokenCmd(e))
 	return cmd
 }
 
@@ -291,4 +291,52 @@ func clip(s string, n int) string {
 		return string(r[:n-1]) + "…"
 	}
 	return string(r)
+}
+
+func zcodeTokenCmd(e *Env) *cobra.Command {
+	var raw, fresh bool
+	var creds, cache string
+	c := &cobra.Command{
+		Use:   "token",
+		Short: "Mint a GLM coding-plan bearer token from the ZCode desktop login (cached until near expiry)",
+		Long: "Decrypts ~/.zcode/v2/credentials.json in memory (key from the Secret Service), takes the\n" +
+			"logged-in user's coding-plan project key and mints a short-lived token with the same\n" +
+			"access_tokens call the desktop app makes. The token is cached 0600 in $XDG_RUNTIME_DIR and\n" +
+			"reused until 5 min before expiry. By default only metadata is printed; --raw prints the\n" +
+			"token itself for a pipe (never into logs). See docs/agentic-zcode.md.",
+		Example: "  agentic zcode token\n  ZCODE_GLM_TOKEN=$(agentic zcode token --raw) szmelc-router serve",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ctx, cancel := context.WithTimeout(cmd.Context(), 30*time.Second)
+			defer cancel()
+			t, cached, err := zcode.CachedToken(ctx, cache, fresh, func(ctx context.Context) (*zcode.Token, error) {
+				l, err := zcode.ReadLogin(ctx, creds, zcode.SecretToolLookup)
+				if err != nil {
+					return nil, err
+				}
+				return zcode.Mint(ctx, nil, zcode.ZaiOrigin, l)
+			})
+			if err != nil {
+				return err
+			}
+			if raw {
+				fmt.Fprintln(e.Out, t.AccessToken)
+				return nil
+			}
+			meta := map[string]any{"cached": cached, "expiresAt": t.ExpiresAt.Format(time.RFC3339),
+				"expiresIn": time.Until(t.ExpiresAt).Round(time.Second).String(), "length": len(t.AccessToken), "cache": cache}
+			if e.JSON {
+				return e.PrintJSON(meta)
+			}
+			rows := [][]string{{"expires", t.ExpiresAt.Local().Format("2006-01-02 15:04") + " (" + meta["expiresIn"].(string) + ")"},
+				{"cached", fmt.Sprint(cached)}, {"length", fmt.Sprint(len(t.AccessToken))}, {"cache", cache}}
+			fmt.Fprint(e.Out, e.St.Table([]string{"GLM TOKEN", ""}, rows, nil))
+			return nil
+		},
+	}
+	c.Flags().BoolVar(&raw, "raw", false, "print the token itself (for pipes; keep it out of logs)")
+	c.Flags().BoolVar(&fresh, "fresh", false, "ignore the cache and mint a new token")
+	c.Flags().StringVar(&creds, "credentials", zcode.CredentialsPath(), "ZCode credentials file")
+	c.Flags().StringVar(&cache, "cache", zcode.TokenCachePath(), "token cache file (0600)")
+	return c
 }
