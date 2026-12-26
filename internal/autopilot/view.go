@@ -43,6 +43,7 @@ type View struct {
 	Queue    []Queued     `json:"queue"`
 	Lane     *LaneView    `json:"wrapi_lane,omitempty"`
 	Log      []string     `json:"log"`
+	Day      Summary      `json:"last_24h"`
 	Errors   []string     `json:"errors,omitempty"`
 }
 
@@ -81,10 +82,11 @@ func (e *Engine) Look(ctx context.Context, logLines int) View {
 	if err != nil {
 		v.Errors = append(v.Errors, "tasks: "+err.Error())
 	}
-	title := map[string]string{}
+	title, status := map[string]string{}, map[string]string{}
 	for _, t := range tasks {
-		title[t.ID] = t.Title
+		title[t.ID], status[t.ID] = t.Title, t.Status
 	}
+	v.Day = summarize(e.St.Since(now.Add(-24*time.Hour)), status)
 	busy := map[string]bool{}
 	for _, w := range e.workers(running) {
 		w.Title = title[w.ID]
@@ -115,4 +117,61 @@ func (e *Engine) workers(running []string) []Worker {
 			Minutes: int(now-e.St.Int("runs/"+id+".start", now)) / 60})
 	}
 	return out
+}
+
+// Summary counts the events of the last 24 hours of the log.
+type Summary struct {
+	Ended    int      `json:"ended"`
+	Done     int      `json:"done"`    // ended tasks now done
+	Blocked  int      `json:"blocked"` // ended tasks now blocked
+	FastFail int      `json:"fast_failures"`
+	FastIDs  []string `json:"fast_failed,omitempty"`
+	Stops    int      `json:"stops"`
+	Holds    int      `json:"holds"`
+	Kills    int      `json:"kills"`
+	Failed   int      `json:"failed"` // FAILED lines (spawn, wrapi, notify …)
+}
+
+// summarize counts log lines (already limited to the window); status maps a
+// task id to its current status.
+func summarize(lines []string, status map[string]string) Summary {
+	s := Summary{}
+	seen, fastSeen := map[string]bool{}, map[string]bool{}
+	for _, l := range lines {
+		if len(l) <= len(time.DateTime) {
+			continue
+		}
+		ev := l[len(time.DateTime)+1:]
+		switch {
+		case strings.HasPrefix(ev, "ended "):
+			s.Ended++
+			id, _, _ := strings.Cut(strings.TrimPrefix(ev, "ended "), " ")
+			if strings.Contains(ev, "(fast failure") {
+				s.FastFail++
+				if !fastSeen[id] {
+					fastSeen[id] = true
+					s.FastIDs = append(s.FastIDs, id)
+				}
+			}
+			if !IsRole(id) && !seen[id] {
+				seen[id] = true
+				switch status[id] {
+				case "done":
+					s.Done++
+				case "blocked":
+					s.Blocked++
+				}
+			}
+		case strings.HasPrefix(ev, "HOLD "):
+			s.Holds++
+		case strings.HasPrefix(ev, "KILL u5="):
+			s.Kills++
+		case strings.HasSuffix(ev, "fast failures → stopped"):
+			s.Stops++
+		}
+		if strings.Contains(ev, "FAILED") {
+			s.Failed++
+		}
+	}
+	return s
 }

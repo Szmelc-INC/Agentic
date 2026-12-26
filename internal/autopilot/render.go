@@ -44,10 +44,28 @@ func RenderBudget(s ui.Styles, c Config, v View) string {
 		extra += " · last tick " + v.LastTick
 	}
 	b.WriteString("  " + s.Dim.Render(extra) + "\n")
+	b.WriteString("  " + RenderDay(s, v.Day) + "\n")
 	for _, e := range v.Errors {
 		b.WriteString("  " + s.Danger.Render(e) + "\n")
 	}
 	return b.String()
+}
+
+// RenderDay is the one-line summary of the last 24 hours.
+func RenderDay(s ui.Styles, d Summary) string {
+	line := fmt.Sprintf("24h: %d ended · %d done · %d blocked", d.Ended, d.Done, d.Blocked)
+	bad := fmt.Sprintf("%d fast failures", d.FastFail)
+	if len(d.FastIDs) > 0 {
+		bad += " (" + strings.Join(d.FastIDs, " ") + ")"
+	}
+	bad += fmt.Sprintf(" · %d HOLD · %d KILL · %d FAILED", d.Holds, d.Kills, d.Failed)
+	if d.Stops > 0 {
+		bad += fmt.Sprintf(" · %d stops", d.Stops)
+	}
+	if d.FastFail+d.Kills+d.Failed+d.Stops > 0 {
+		return s.Dim.Render(line+" · ") + s.Danger.Render(bad)
+	}
+	return s.Dim.Render(line + " · " + bad)
 }
 
 // RenderWorker is one worker as a row plus its last log line.
