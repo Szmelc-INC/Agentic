@@ -1,0 +1,284 @@
+package autopilot
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Szmelc-INC/Agentic-101/internal/budget/plan"
+	"github.com/Szmelc-INC/Agentic-101/internal/gpugate"
+)
+
+type fakeLocal struct {
+	prepared []Workspace
+	starts   []LocalStart
+	runs     []WrapiRun
+	stops    []string
+	resumes  []string
+}
+
+func (f *fakeLocal) Prepare(_ context.Context, w Workspace) error {
+	f.prepared = append(f.prepared, w)
+	if err := os.MkdirAll(w.Dir, 0o755); err != nil {
+		return err
+	}
+	for n, s := range w.Files {
+		if err := os.WriteFile(filepath.Join(w.Dir, n), []byte(s), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func (f *fakeLocal) Start(_ context.Context, s LocalStart) (string, error) {
+	f.starts = append(f.starts, s)
+	return fmt.Sprintf("new-%d", len(f.starts)), nil
+}
+func (f *fakeLocal) Runs(context.Context) ([]WrapiRun, error) { return f.runs, nil }
+func (f *fakeLocal) Stop(_ context.Context, id string) error {
+	f.stops = append(f.stops, id)
+	return nil
+}
+func (f *fakeLocal) Resume(_ context.Context, id string) error {
+	f.resumes = append(f.resumes, id)
+	return nil
+}
+func (f *fakeLocal) Remove(_ context.Context, w Workspace) error { return os.RemoveAll(w.Dir) }
+
+// gateSwitch is a test gate.
+type gateSwitch struct{ open bool }
+
+func (g *gateSwitch) state(context.Context) gpugate.State {
+	if g.open {
+		return gpugate.State{Open: true}
+	}
+	return gpugate.State{Open: false, Reason: "game:70"}
+}
+
+func localEngine(t *testing.T, p plan.Result, tasks ...Task) (*Engine, *fakeUnits, *recTasks, *fakeLocal, *gateSwitch) {
+	t.Helper()
+	e, u := engine(t, p)
+	e.Cfg.Local.Enabled = true
+	e.Cfg.Local.OutDir, e.Cfg.Local.Worktree = t.TempDir(), t.TempDir()
+	rt := &recTasks{tasks: tasks, shows: map[string]string{}}
+	l, g := &fakeLocal{}, &gateSwitch{}
+	e.Tasks, e.Local, e.Gate = rt, l, g.state
+	return e, u, rt, l, g
+}
+
+func TestLocalConfig(t *testing.T) {
+	l := DefaultConfig().Local
+	if l.Enabled || l.Max != 1 || l.Model != "orcarouter/Qwen3.8-27B-Uncensored:q6_K" || !l.Private ||
+		!slices.Equal(l.Tags, []string{"via-local", "local"}) || l.Assignee != "local" || l.Harness != "wrapi" {
+		t.Fatalf("defaults: %+v", l)
+	}
+	f := filepath.Join(t.TempDir(), "autopilot.json")
+	for bad, want := range map[string]string{
+		`{"local_lane": {"enabled": true, "driver": "pool"}}`:            "one local driver",
+		`{"local_lane": {"enabled": true, "driver": "a,b"}}`:             "one local driver",
+		`{"local_lane": {"enabled": true, "driver": "auto:code"}}`:       "one local driver",
+		`{"local_lane": {"enabled": true, "harness": "szajs-code"}}`:     "harness",
+		`{"local_lane": {"enabled": true, "gate": "rel/gpu-gate.json"}}`: "absolute",
+	} {
+		_ = os.WriteFile(f, []byte(bad), 0o644)
+		if _, err := LoadConfig(f); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", bad, err)
+		}
+	}
+	_ = os.WriteFile(f, []byte(`{"local_lane": {"enabled": true, "model": "qwen3.8:27b", "driver": "ollama-qwen38"}}`), 0o644)
+	if c, err := LoadConfig(f); err != nil || c.Local.Model != "qwen3.8:27b" || c.Local.Max != 1 {
+		t.Fatalf("partial: %+v %v", c.Local, err)
+	}
+}
+
+func TestLocalQueueSplit(t *testing.T) {
+	c := DefaultConfig()
+	c.Wrapi.Enabled, c.Local.Enabled = true, true
+	priv := task("T-0003", "todo", "P1", "autopilot local")
+	priv.Vis = "private"
+	privResearch := task("T-0005", "todo", "P1", "autopilot research")
+	privResearch.Vis = "private"
+	tasks := []Task{
+		task("T-0001", "todo", "P1", "autopilot via-local research"), // local beats wrapi
+		task("T-0002", "todo", "P1", "autopilot research"),
+		priv,
+		task("T-0004", "todo", "P1", "autopilot"),
+		privResearch, // never WrAPI; not local-tagged → Claude
+		task("T-0006", "doing", "P1", "autopilot local"), // mid-run on Claude
+	}
+	ids := func(items []Item) (out []string) {
+		for _, i := range items {
+			out = append(out, i.ID)
+		}
+		return
+	}
+	if got := ids(c.LocalQueue(tasks, nil)); !slices.Equal(got, []string{"T-0001", "T-0003"}) {
+		t.Errorf("local queue %v", got)
+	}
+	if got := ids(c.LaneQueue(tasks, nil)); !slices.Equal(got, []string{"T-0002"}) {
+		t.Errorf("wrapi queue %v", got)
+	}
+	if got := ids(c.Rank(tasks, nil, false)); !slices.Equal(got, []string{"T-0006", "T-0004", "T-0005"}) {
+		t.Errorf("claude queue %v", got)
+	}
+	c.Local.Private = false
+	if got := ids(c.LocalQueue(tasks, nil)); !slices.Equal(got, []string{"T-0001"}) {
+		t.Errorf("no private: local queue %v", got)
+	}
+}
+
+// Closed gate: no spawn, and the local task does not fall back to Claude.
+// Open gate: one run (max 1), one driver, private → no helpers.
+func TestLocalGateSpawn(t *testing.T) {
+	priv := task("T-0002", "todo", "P1", "autopilot local")
+	priv.Vis = "private"
+	e, u, rt, l, g := localEngine(t, plan.Result{Agents: 3, Tier: "HIGH", Src: "live"},
+		task("T-0001", "todo", "P0", "autopilot via-local"), priv)
+	rt.shows["T-0001"] = "---\nid: T-0001\n---\nSummarise the logs.\nrepo: \n## Log\n- x"
+	ctx := context.Background()
+	if err := e.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	claude := func() (out []string) {
+		for _, j := range u.jobs {
+			if !IsRole(j.ID) {
+				out = append(out, j.ID)
+			}
+		}
+		return
+	}
+	if len(l.starts) != 0 || len(claude()) != 0 {
+		t.Fatalf("closed gate: local %d, claude %v", len(l.starts), claude())
+	}
+	g.open = true
+	if err := e.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(l.starts) != 1 || len(claude()) != 0 {
+		t.Fatalf("open gate: local %d (want 1, max 1), claude %v", len(l.starts), claude())
+	}
+	s := l.starts[0]
+	if s.Driver != "ollama-lane" || s.Private || !strings.Contains(s.Brief, "progress.md") || !strings.Contains(s.Brief, "@delegate") {
+		t.Fatalf("start %+v", s)
+	}
+	b, err := os.ReadFile(filepath.Join(s.Dir, "progress.md"))
+	if err != nil || !strings.Contains(string(b), "T-0001") || !strings.Contains(string(b), "run new-1 started") {
+		t.Fatalf("progress.md %q %v", b, err)
+	}
+	if !slices.ContainsFunc(rt.sets, func(x string) bool { return strings.HasPrefix(x, "T-0001 status=doing assignee=local") }) {
+		t.Fatalf("claim: %q", rt.sets)
+	}
+	// The private one gets its turn: no helpers.
+	e.Cfg.Local.Max = 2
+	if err := e.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(l.starts) != 2 || !l.starts[1].Private || strings.Contains(l.starts[1].Brief, "@delegate") {
+		t.Fatalf("private start %+v", l.starts[1:])
+	}
+}
+
+func TestLocalPauseResume(t *testing.T) {
+	doing := task("T-0001", "doing", "P1", "autopilot via-local")
+	doing.Assignee = "local"
+	e, _, rt, l, g := localEngine(t, plan.Result{Agents: 1, Tier: "HIGH", Src: "live"}, doing,
+		task("T-0002", "todo", "P1", "autopilot via-local"))
+	dir := filepath.Join(e.Cfg.Local.OutDir, "T-0001", "1-1")
+	_ = os.MkdirAll(dir, 0o755)
+	now := time.Now().Unix()
+	if err := e.saveRunsAt("local", []laneRun{{Task: "T-0001", Run: "loc-7", Driver: "ollama-lane", Attempt: 1, Started: now - 600, Status: "active", Dir: dir}}); err != nil {
+		t.Fatal(err)
+	}
+	l.runs = []WrapiRun{{ID: "loc-7", Status: "running"}}
+	ctx := context.Background()
+	// The watcher's hook: gate closed → paused at once.
+	if err := e.LocalSync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(l.stops, []string{"loc-7"}) || e.runsAt("local")[0].Status != "paused" {
+		t.Fatalf("pause: stops %v rows %+v", l.stops, e.runsAt("local"))
+	}
+	l.runs = []WrapiRun{{ID: "loc-7", Status: "stopped"}}
+	if err := e.Tick(ctx); err != nil { // closed: nothing else happens, the claim stays
+		t.Fatal(err)
+	}
+	if len(l.starts) != 0 || len(rt.sets) != 0 || len(l.stops) != 1 {
+		t.Fatalf("closed tick: starts %d sets %q stops %v", len(l.starts), rt.sets, l.stops)
+	}
+	// Open: resumed, the paused run keeps the only slot, a still-"stopped" listing is not a failure.
+	g.open = true
+	if err := e.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	rows := e.runsAt("local")
+	if !slices.Equal(l.resumes, []string{"loc-7"}) || rows[0].Status != "active" || len(l.starts) != 0 || len(rows) != 1 {
+		t.Fatalf("resume: resumes %v starts %d rows %+v", l.resumes, len(l.starts), rows)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "progress.md"))
+	if !strings.Contains(string(b), "paused, GPU gate closed (game:70)") || !strings.Contains(string(b), "resumed") {
+		t.Fatalf("progress.md: %q", b)
+	}
+	// Done → back to Claude for a review, lane tags gone.
+	l.runs = []WrapiRun{{ID: "loc-7", Status: "done", Text: "DONE: a.md — summary"}}
+	if err := e.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(rt.sets, func(x string) bool {
+		return strings.HasPrefix(x, "T-0001 status=todo assignee= tags=autopilot,verify,via-local-done ")
+	}) {
+		t.Fatalf("done: %q", rt.sets)
+	}
+	if len(l.starts) != 1 || l.starts[0].Dir == dir { // the slot is free: next task
+		t.Fatalf("next start: %+v", l.starts)
+	}
+}
+
+func TestLocalFailRetriesSameDriverThenClaude(t *testing.T) {
+	doing := task("T-0001", "doing", "P1", "autopilot via-local research")
+	doing.Assignee = "local"
+	e, _, rt, l, g := localEngine(t, plan.Result{Agents: 1, Tier: "HIGH", Src: "live"}, doing)
+	g.open = true
+	now := time.Now().Unix()
+	_ = e.saveRunsAt("local", []laneRun{{Task: "T-0001", Run: "loc-1", Driver: "ollama-lane", Attempt: 1, Started: now - 900, Status: "active"}})
+	l.runs = []WrapiRun{{ID: "loc-1", Status: "failed", Text: "model server down"}}
+	ctx := context.Background()
+	if err := e.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(l.starts) != 1 || l.starts[0].Driver != "ollama-lane" {
+		t.Fatalf("retry: %+v", l.starts)
+	}
+	rows := e.runsAt("local")
+	rows[len(rows)-1].Started = now - 900
+	_ = e.saveRunsAt("local", rows)
+	l.runs = []WrapiRun{{ID: "loc-1", Status: "failed"}, {ID: "new-1", Status: "failed"}}
+	if err := e.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(l.starts) != 1 || !slices.ContainsFunc(rt.sets, func(x string) bool {
+		return strings.Contains(x, "tags=autopilot,research") && strings.Contains(x, "local failed 2× → claude")
+	}) {
+		t.Fatalf("hand to claude: starts %d sets %q", len(l.starts), rt.sets)
+	}
+}
+
+func TestCLILocalStartArgs(t *testing.T) {
+	c := CLILocal{Cmd: "wrapi", Addr: "127.0.0.1:8799"}
+	got := strings.Join(c.StartArgs(LocalStart{Dir: "/d", Driver: "ollama-lane", Steps: 0, Timeout: "4h", Patience: "10m", Private: true}), " ")
+	want := "agent start --addr 127.0.0.1:8799 --json --no-color --steps 0 --timeout 4h --patience 10m --driver ollama-lane --depth 0 -C /d -"
+	if got != want {
+		t.Fatalf("argv\n got %s\nwant %s", got, want)
+	}
+	if strings.Contains(strings.Join(CLILocal{Cmd: "wrapi"}.StartArgs(LocalStart{Driver: "x"}), " "), "--depth") {
+		t.Fatal("--depth 0 on a public task")
+	}
+	for _, d := range []string{"pool", "auto", "auto:code", "a,b", ""} {
+		if _, err := c.Start(context.Background(), LocalStart{Driver: d}); err == nil {
+			t.Errorf("driver %q accepted", d)
+		}
+	}
+}
