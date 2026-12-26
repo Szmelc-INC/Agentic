@@ -210,3 +210,18 @@ func TestCurrentStaleFile(t *testing.T) {
 		t.Fatalf("fresh file ignored: %+v", s)
 	}
 }
+
+// A hook stuck on the lane lock must not keep the GPU loud.
+func TestHookTimeoutStillStopsModels(t *testing.T) {
+	old := HookWait
+	HookWait = 50 * time.Millisecond
+	defer func() { HookWait = old }()
+	r := &rec{}
+	block := make(chan struct{})
+	defer close(block)
+	a := Actions{Run: r.run, Ollama: "ollama", Hook: func(context.Context, State) error { <-block; return nil }}
+	a.change(context.Background(), State{Open: false, Reason: ReasonDND}, false)
+	if !slices.Contains(r.calls, "ollama stop orcarouter/Qwen3.8-27B-Uncensored:q6_K") {
+		t.Fatalf("models not stopped: %q", r.calls)
+	}
+}

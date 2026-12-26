@@ -138,11 +138,26 @@ type Watcher struct {
 	state    State
 	started  bool
 	openFrom time.Time // first open reading while closed
+	wrapped  bool      // Probe.Dunst logs its errors
+	dunstErr string    // last one logged
 }
 
 // Step is one pass: detect, apply the transition, enforce, write the file.
 func (w *Watcher) Step(ctx context.Context) State {
 	now := w.Now()
+	if d := w.Probe.Dunst; d != nil && !w.wrapped {
+		w.wrapped = true
+		w.Probe.Dunst = func(ctx context.Context) (bool, error) {
+			v, err := d(ctx)
+			if msg := fmt.Sprint(err); err != nil && msg != w.dunstErr {
+				w.Act.logf("gpu-gate: dunstctl is-paused: %v (do-not-disturb can't be seen: counts as off)", err)
+				w.dunstErr = msg
+			} else if err == nil {
+				w.dunstErr = ""
+			}
+			return v, err
+		}
+	}
 	ov := Override(w.Dir)
 	open, why := w.Probe.Raw(ctx, ov)
 	if !w.started {
@@ -151,6 +166,7 @@ func (w *Watcher) Step(ctx context.Context) State {
 		if prev, err := ReadState(w.Path); err == nil && prev.Open == open {
 			w.state.Since = prev.Since
 		}
+		w.write(now, ov) // before the hook: it reads this file, not one left by an earlier watcher
 		w.Act.change(ctx, w.state, true)
 	}
 	s := w.state
@@ -178,8 +194,9 @@ func (w *Watcher) Step(ctx context.Context) State {
 		s.Reason = why
 	}
 	w.state.Reason = s.Reason
-	if !w.state.Open {
-		w.Act.stopModels(ctx) // hard gate: whatever loaded a model meanwhile
+	if !w.state.Open { // hard gate: a restarted router, a model loaded meanwhile
+		w.Act.router(ctx, false)
+		w.Act.stopModels(ctx)
 	}
 	return w.write(now, ov)
 }
@@ -274,11 +291,23 @@ func (a Actions) change(ctx context.Context, s State, first bool) {
 	a.hook(ctx, s)
 }
 
+// HookWait bounds the lane hook: it may wait for a tick's lock, and the GPU
+// must go quiet regardless (models are stopped on every closed step anyway).
+var HookWait = 15 * time.Second
+
 func (a Actions) hook(ctx context.Context, s State) {
-	if a.Hook != nil {
-		if err := a.Hook(ctx, s); err != nil {
+	if a.Hook == nil {
+		return
+	}
+	done := make(chan error, 1)
+	go func() { done <- a.Hook(ctx, s) }()
+	select {
+	case err := <-done:
+		if err != nil {
 			a.logf("gpu-gate: lane hook: %v", err)
 		}
+	case <-time.After(HookWait):
+		a.logf("gpu-gate: lane hook still running after %s, going on", HookWait)
 	}
 }
 

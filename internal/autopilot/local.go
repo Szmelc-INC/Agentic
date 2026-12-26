@@ -112,7 +112,26 @@ func (e *Engine) localSync(ctx context.Context, rows []laneRun, g gpugate.State,
 	for _, t := range tasks {
 		byID[t.ID] = t
 	}
+	var listed map[string]string // run → harness status, read once when needed
+	ended := func(run string) bool {
+		if listed == nil {
+			listed = map[string]string{}
+			if list, err := e.Local.Runs(ctx); err == nil {
+				for _, x := range list {
+					listed[x.ID] = x.Status
+				}
+			}
+		}
+		s := listed[run]
+		return s == "done" || s == "failed"
+	}
 	for i, r := range rows {
+		if (!g.Open && r.Status == "active") || (g.Open && r.Status == "paused") {
+			if ended(r.Run) { // finished just before: reconcile books it, nothing to stop or resume
+				rows[i].Status = "active"
+				continue
+			}
+		}
 		switch {
 		case !g.Open && r.Status == "active":
 			if err := e.Local.Stop(ctx, r.Run); err != nil {

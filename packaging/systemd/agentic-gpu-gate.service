@@ -7,6 +7,8 @@ After=graphical-session.target
 
 [Service]
 Type=simple
+# dunstctl, ollama, szmelc-router, wrapi and the autopilot's task CLI must be found.
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=/usr/bin/agentic gpu-gate watch
 Restart=always
 RestartSec=5
