@@ -11,6 +11,8 @@
 //	Units       starts and stops workers  (built in: systemd --user)
 //	Notifier    tells a human             (built in: a notify command)
 //	WrapiAgents the WrAPI lane's runs     (built in: the `wrapi` CLI; nil = lane off)
+//	LocalAgents the local lane's runs     (built in: `wrapi agent` + a local driver; nil = lane off)
+//	Gate        the GPU quiet gate        (built in: internal/gpugate; nil = closed)
 //
 // State is plain files in one directory (see State), readable by any tool.
 package autopilot
@@ -120,6 +122,28 @@ type WrapiAgents interface {
 	Log(ctx context.Context, run string, n int) ([]string, error)
 	Drivers(ctx context.Context) ([]WrapiDriver, error)
 	Remove(ctx context.Context, w Workspace) error // only after a review
+}
+
+// LocalStart is one local lane run to start in the background. Private: the
+// task must not leave the machine (no helpers on web sites).
+// RO are directories the run may read (the task's `ro: PATH,…` lines).
+type LocalStart struct {
+	Dir, Driver, Model, Brief, Timeout, Patience string
+	Steps                                        int
+	Private                                      bool
+	RO                                           []string
+}
+
+// LocalAgents runs the local lane (built in: `wrapi agent` with one local
+// driver; T-0289 compares szmelc-code and szajs-code as harnesses). Stop must
+// leave a run resumable; Resume goes on with the same run id.
+type LocalAgents interface {
+	Prepare(ctx context.Context, w Workspace) error
+	Start(ctx context.Context, s LocalStart) (run string, err error)
+	Runs(ctx context.Context) ([]WrapiRun, error)
+	Stop(ctx context.Context, run string) error
+	Resume(ctx context.Context, run string) error
+	Remove(ctx context.Context, w Workspace) error
 }
 
 // Notifier sends one message to a human. level: ok, run, warn, fail.

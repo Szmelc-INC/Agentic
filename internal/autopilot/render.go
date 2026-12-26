@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Szmelc-INC/Agentic-101/internal/budget/ui"
+	"github.com/Szmelc-INC/Agentic-101/internal/gpugate"
 )
 
 // RenderBudget is the header: state, mode, both windows, last tick.
@@ -128,6 +129,11 @@ func Render(s ui.Styles, c Config, v View, n int) string {
 	if v.Lane != nil {
 		b.WriteString(RenderLane(s, *v.Lane, n))
 	}
+	if v.Local != nil {
+		b.WriteString(RenderLocal(s, *v.Local, n))
+	} else if v.Gate != nil {
+		b.WriteString("\n" + s.Header.Render("GPU gate") + " " + RenderGate(s, *v.Gate) + "\n")
+	}
 	if len(v.Log) > 0 {
 		b.WriteString("\n" + s.Header.Render("Log") + "\n")
 		for _, l := range v.Log {
@@ -151,6 +157,50 @@ func RenderLane(s ui.Styles, l LaneView, n int) string {
 		s.Dim.Render(fmt.Sprintf("(%d/%d runs, queue %d)", len(l.Runs), l.Max, len(l.Queue))))
 	for _, r := range l.Runs {
 		fmt.Fprintf(&b, "  %s  %3d min  try %d  %-12s %s\n", s.Accent.Render(fmt.Sprintf("%-7s", r.ID)), r.Minutes, r.Attempt, r.Driver, r.Title)
+	}
+	for i, q := range l.Queue {
+		if i == n {
+			b.WriteString(s.Dim.Render(fmt.Sprintf("  … %d more", len(l.Queue)-n)) + "\n")
+			break
+		}
+		b.WriteString("  " + RenderQueued(s, q) + "\n")
+	}
+	return b.String()
+}
+
+// RenderGate is one line on the GPU quiet gate.
+func RenderGate(s ui.Styles, g gpugate.State) string {
+	state := s.Accent.Render("open")
+	if !g.Open {
+		state = s.Danger.Render("closed") + " " + g.Reason
+	} else if g.Reason != "" {
+		state += " " + g.Reason
+	}
+	extra := g.Source
+	if g.Override != "" {
+		extra += ", override " + g.Override
+	}
+	if !g.Since.IsZero() && g.Source == "watcher" {
+		extra += ", since " + g.Since.Local().Format("15:04:05")
+	}
+	return state + " " + s.Dim.Render("("+extra+")")
+}
+
+// RenderLocal is the local lane: the gate, its runs and queue.
+func RenderLocal(s ui.Styles, l LocalView, n int) string {
+	var b strings.Builder
+	state := s.Accent.Render("on")
+	switch {
+	case !l.Enabled:
+		state = s.Danger.Render("no local backend")
+	case l.Stopped:
+		state = s.Danger.Render("stopped")
+	}
+	fmt.Fprintf(&b, "\n%s %s %s\n", s.Header.Render("Local lane"), state,
+		s.Dim.Render(fmt.Sprintf("(%d/%d runs, queue %d, %s)", len(l.Runs), l.Max, len(l.Queue), l.Model)))
+	b.WriteString("  GPU gate: " + RenderGate(s, l.Gate) + "\n")
+	for _, r := range l.Runs {
+		fmt.Fprintf(&b, "  %s  %3d min  try %d  %-7s %s\n", s.Accent.Render(fmt.Sprintf("%-7s", r.ID)), r.Minutes, r.Attempt, r.Status, r.Title)
 	}
 	for i, q := range l.Queue {
 		if i == n {

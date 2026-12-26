@@ -94,6 +94,30 @@ type Config struct {
 	Limits     Limits   `json:"limits"`
 	Commands   Commands `json:"commands"`
 	Wrapi      Wrapi    `json:"wrapi_lane"`
+	Local      Local    `json:"local_lane"`
+}
+
+// Local is the local lane: queue tasks with one of Tags run on a local model
+// (one ollama tag on the GPU) while the GPU quiet gate is open; see local.go.
+// Its cap is its own (one GPU = one run); the Claude budget does not limit it.
+type Local struct {
+	Enabled  bool     `json:"enabled"`
+	Tags     []string `json:"tags"`     // exact tags that route a queue task to the lane; they beat the WrAPI lane's
+	Private  bool     `json:"private"`  // may take private tasks (nothing leaves the machine: no helpers, no web)
+	Harness  string   `json:"harness"`  // "wrapi" (built in: wrapi agent + a local api driver)
+	Cmd      string   `json:"cmd"`      // the harness CLI
+	Addr     string   `json:"addr"`     // wrapi server address ("" = its default)
+	Driver   string   `json:"driver"`   // ONE local driver id serving Model; never a list, pool or auto
+	Model    string   `json:"model"`    // the ollama tag
+	Gate     string   `json:"gate"`     // gpu-gate state file ("" = $XDG_RUNTIME_DIR/gpu-gate.json)
+	Steps    int      `json:"steps"`    // --steps (0 = no limit)
+	Timeout  string   `json:"timeout"`  // --timeout of one run (paused time counts again on resume)
+	Patience string   `json:"patience"` // --patience: how long a run waits for the model server
+	Max      int      `json:"max"`      // concurrent runs (1: one GPU); `autopilot local max N` overrides
+	Attempts int      `json:"attempts"` // runs before a task is handed to the Claude lane
+	Assignee string   `json:"assignee"`
+	OutDir   string   `json:"out_dir"`      // fresh run dirs: <out_dir>/<ID>/<attempt>-<epoch>/
+	Worktree string   `json:"worktree_dir"` // repo tasks: <worktree_dir>/<ID>-<attempt>
 }
 
 // Wrapi is the WrAPI lane: queue tasks with one of Tags (and the roles in
@@ -160,6 +184,12 @@ func DefaultConfig() Config {
 			Assignee: "wrapi",
 			OutDir:   filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "wrapi-lane", "out"),
 			Worktree: filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "wrapi-lane", "wt")},
+		// The local lane is opt-in too: "local_lane": {"enabled": true}.
+		Local: Local{Enabled: false, Tags: []string{"via-local", "local"}, Private: true, Harness: "wrapi", Cmd: "wrapi",
+			Driver: "ollama-uncensored", Model: "srchmnmichael/Qwen3.8-Uncensored:q4_K_M", Steps: 0, Timeout: "4h", Patience: "10m",
+			Max: 1, Attempts: 2, Assignee: "local",
+			OutDir:   filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "local-lane", "out"),
+			Worktree: filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "local-lane", "wt")},
 	}
 }
 
@@ -178,6 +208,7 @@ func LoadConfig(path string) (Config, error) {
 	}
 	c.StateDir, c.PromptDir = expand(c.StateDir), expand(c.PromptDir)
 	c.Wrapi.OutDir, c.Wrapi.Worktree = expand(c.Wrapi.OutDir), expand(c.Wrapi.Worktree)
+	c.Local.OutDir, c.Local.Worktree, c.Local.Gate = expand(c.Local.OutDir), expand(c.Local.Worktree), expand(c.Local.Gate)
 	if err := c.env(os.Getenv); err != nil {
 		return c, err
 	}
@@ -239,6 +270,9 @@ func (c Config) check() error {
 	if err := c.Wrapi.check(); err != nil {
 		return err
 	}
+	if err := c.Local.check(); err != nil {
+		return err
+	}
 	if l.RatioUntil != "" {
 		if _, err := time.ParseInLocation(time.DateOnly, l.RatioUntil, time.Local); err != nil {
 			return fmt.Errorf("autopilot config: ratio_until: %w", err)
@@ -286,6 +320,32 @@ func (w Wrapi) check() error {
 		if r != RoleReview {
 			return fmt.Errorf("autopilot config: wrapi_lane roles: %q can't run on the lane (only %q)", r, RoleReview)
 		}
+	}
+	return nil
+}
+
+func (l Local) check() error {
+	if !l.Enabled {
+		return nil
+	}
+	for _, d := range []string{l.Timeout, l.Patience} {
+		if _, err := time.ParseDuration(d); err != nil {
+			return fmt.Errorf("autopilot config: local_lane timeout/patience: %w", err)
+		}
+	}
+	switch {
+	case l.Harness != "wrapi":
+		return fmt.Errorf("autopilot config: local_lane harness %q: want wrapi", l.Harness)
+	case l.Cmd == "" || l.Driver == "" || l.Assignee == "" || l.Model == "":
+		return errors.New("autopilot config: local_lane cmd, driver, model and assignee must be set")
+	case l.Driver == "pool" || l.Driver == "auto" || strings.HasPrefix(l.Driver, "auto:") || strings.Contains(l.Driver, ","):
+		return errors.New("autopilot config: local_lane driver must be one local driver, never a list, pool or auto (they fail over to web sites)")
+	case !filepath.IsAbs(l.OutDir) || !filepath.IsAbs(l.Worktree) || (l.Gate != "" && !filepath.IsAbs(l.Gate)):
+		return errors.New("autopilot config: local_lane out_dir, worktree_dir and gate must be absolute")
+	case len(l.Tags) == 0 || slices.Contains(l.Tags, "wrapi"):
+		return errors.New(`autopilot config: local_lane tags: at least one, never "wrapi"`)
+	case l.Max < 0 || l.Attempts < 1 || l.Steps < 0:
+		return errors.New("autopilot config: local_lane max >= 0, attempts >= 1, steps >= 0")
 	}
 	return nil
 }

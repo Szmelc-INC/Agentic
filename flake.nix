@@ -94,6 +94,9 @@
             sed "s|/usr/bin/agentic|$out/bin/agentic|" packaging/systemd/agentic-autopilot.service \
               > agentic-autopilot.service
             install -Dm644 agentic-autopilot.service -t $out/lib/systemd/user
+            sed "s|/usr/bin/agentic|$out/bin/agentic|" packaging/systemd/agentic-gpu-gate.service \
+              > agentic-gpu-gate.service
+            install -Dm644 agentic-gpu-gate.service -t $out/lib/systemd/user
             install -Dm644 LICENSE $out/share/licenses/agentic/LICENSE
           '';
           meta = {

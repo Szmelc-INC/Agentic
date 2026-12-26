@@ -14,21 +14,22 @@ import (
 var builtinPrompts embed.FS
 
 // PromptNames are the templates; <prompt_dir>/<name>.md overrides one.
-var PromptNames = []string{"worker", "trickle", RoleCurator, RoleRanker, RoleReview, "wrapi", "wrapi-review"}
+var PromptNames = []string{"worker", "trickle", RoleCurator, RoleRanker, RoleReview, "wrapi", "wrapi-review", "local"}
 
 // PromptData is what a prompt template may use.
 type PromptData struct {
-	ID     string // task id (worker)
-	Mode   string // effective mode
-	Model  string
-	Effort string
-	Self   string // command name of this tool
-	Tag    string
-	U5     string // used share of the 5h window (trickle)
-	Queue  string // "ID · prio · title" lines (trickle)
-	Title  string // task title (wrapi)
-	Body   string // task body without header, log and repo line (wrapi)
-	Repo   bool   // the run dir is a worktree of a repo (wrapi)
+	ID      string // task id (worker)
+	Mode    string // effective mode
+	Model   string
+	Effort  string
+	Self    string // command name of this tool
+	Tag     string
+	U5      string // used share of the 5h window (trickle)
+	Queue   string // "ID · prio · title" lines (trickle)
+	Title   string // task title (wrapi)
+	Body    string // task body without header, log and repo line (wrapi)
+	Repo    bool   // the run dir is a worktree of a repo (wrapi, local)
+	Private bool   // the task must not leave the machine (local)
 }
 
 // PromptSource returns the template text and where it came from. An override

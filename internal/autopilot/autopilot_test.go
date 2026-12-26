@@ -149,6 +149,7 @@ func TestBrokenPromptDoesNotSpawn(t *testing.T) {
 func TestDryRunChangesNothing(t *testing.T) {
 	e, u := engine(t, at("HIGH", 2, 0.1, 0.5), task("T-0001", "todo", "P1", "autopilot"))
 	_ = os.Remove(filepath.Join(e.Cfg.StateDir, "runs"))
+	_ = os.Remove(filepath.Join(e.Cfg.StateDir, "local"))
 	_ = os.Remove(filepath.Join(e.Cfg.StateDir, "wrapi"))
 	var out bytes.Buffer
 	e.DryRun(&out)

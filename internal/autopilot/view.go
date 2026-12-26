@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Szmelc-INC/Agentic-101/internal/budget/plan"
+	"github.com/Szmelc-INC/Agentic-101/internal/gpugate"
 )
 
 // Worker is one running worker.
@@ -27,24 +28,26 @@ type Queued struct {
 
 // View is everything `status` and the TUI tab show.
 type View struct {
-	At       time.Time    `json:"at"`
-	State    string       `json:"state"` // on, paused, hold, drain, trickle
-	Mode     string       `json:"mode"`
-	Live     string       `json:"live_mode"`
-	Model    string       `json:"model"`
-	Effort   string       `json:"effort"`
-	Max      int          `json:"max_workers"`
-	Timer    bool         `json:"timer"`
-	Trickle  bool         `json:"trickle"`
-	Until    *time.Time   `json:"until,omitempty"`
-	Plan     *plan.Result `json:"plan,omitempty"`
-	LastTick string       `json:"last_tick"`
-	Workers  []Worker     `json:"workers"`
-	Queue    []Queued     `json:"queue"`
-	Lane     *LaneView    `json:"wrapi_lane,omitempty"`
-	Log      []string     `json:"log"`
-	Day      Summary      `json:"last_24h"`
-	Errors   []string     `json:"errors,omitempty"`
+	At       time.Time      `json:"at"`
+	State    string         `json:"state"` // on, paused, hold, drain, trickle
+	Mode     string         `json:"mode"`
+	Live     string         `json:"live_mode"`
+	Model    string         `json:"model"`
+	Effort   string         `json:"effort"`
+	Max      int            `json:"max_workers"`
+	Timer    bool           `json:"timer"`
+	Trickle  bool           `json:"trickle"`
+	Until    *time.Time     `json:"until,omitempty"`
+	Plan     *plan.Result   `json:"plan,omitempty"`
+	LastTick string         `json:"last_tick"`
+	Workers  []Worker       `json:"workers"`
+	Queue    []Queued       `json:"queue"`
+	Lane     *LaneView      `json:"wrapi_lane,omitempty"`
+	Local    *LocalView     `json:"local_lane,omitempty"`
+	Gate     *gpugate.State `json:"gpu_gate,omitempty"`
+	Log      []string       `json:"log"`
+	Day      Summary        `json:"last_24h"`
+	Errors   []string       `json:"errors,omitempty"`
 }
 
 // Look gathers a View without changing anything.
@@ -102,6 +105,13 @@ func (e *Engine) Look(ctx context.Context, logLines int) View {
 		}
 	}
 	v.Lane = e.laneView(tasks)
+	v.Local = e.localView(ctx, tasks)
+	if v.Local != nil {
+		v.Gate = &v.Local.Gate
+	} else if e.Gate != nil {
+		g := e.Gate(ctx)
+		v.Gate = &g
+	}
 	return v
 }
 

@@ -41,10 +41,12 @@ func (s State) Init() error {
 	if s.Dry != nil {
 		return nil
 	}
-	if err := os.MkdirAll(s.path("runs"), 0o755); err != nil {
-		return err
+	for _, d := range []string{"runs", "wrapi", "local"} {
+		if err := os.MkdirAll(s.path(d), 0o755); err != nil {
+			return err
+		}
 	}
-	return os.MkdirAll(s.path("wrapi"), 0o755)
+	return nil
 }
 
 // Append adds text to a file (journals).
