@@ -25,6 +25,8 @@ import (
 	"github.com/Szmelc-INC/Agentic/internal/army/quota"
 	"github.com/Szmelc-INC/Agentic/internal/army/roster"
 	"github.com/Szmelc-INC/Agentic/internal/army/ui"
+
+	"github.com/Szmelc-INC/Agentic/internal/selfexe"
 )
 
 // Deps is what the TUI needs from the CLI layer (renderers are passed in to
@@ -152,7 +154,7 @@ func New(d Deps) *Model {
 
 // Run starts the TUI.
 func Run(m *Model) error {
-	_, err := tea.NewProgram(m, tea.WithAltScreen()).Run()
+	_, err := selfexe.Run(m, tea.WithAltScreen())
 	return err
 }
 
