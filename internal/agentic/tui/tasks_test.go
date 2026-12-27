@@ -24,9 +24,13 @@ var realPath = os.Getenv("PATH")
 type fakeTasks struct {
 	snap   tasksSnap
 	writes []string
+	loads  int
 }
 
-func (f *fakeTasks) Load(context.Context) (tasksSnap, error) { return f.snap, nil }
+func (f *fakeTasks) Load(context.Context) (tasksSnap, error) {
+	f.loads++
+	return f.snap, nil
+}
 func (f *fakeTasks) Show(_ context.Context, id string) (string, error) {
 	return "---\nid: " + id + "\n---\nbody of " + id + "\n## Log\n- created", nil
 }
@@ -77,7 +81,7 @@ func taskFixture() tasksSnap {
 func newTasks(t *testing.T) (*tasksScreen, *fakeTasks) {
 	t.Helper()
 	f := &fakeTasks{snap: taskFixture()}
-	s := &tasksScreen{be: f}
+	s := &tasksScreen{be: f, active: true}
 	s.Configure(Env{St: ui.New(bconfig.Default().Colors), NoColor: true})
 	run(t, s, ReportMsg{})
 	return s, f
@@ -220,9 +224,9 @@ func TestTabCapturesKeys(t *testing.T) {
 	}
 	f := &fakeTasks{snap: taskFixture()}
 	ts := m.screens[i].(*tasksScreen)
+	m = send(t, m, typ("8")...)
 	ts.be, ts.loading = f, false // the core's first load never ran: send drops commands
 	run(t, ts, ReportMsg{})
-	m = send(t, m, typ("8")...)
 	m = send(t, m, typ("c")...)
 	m = send(t, m, typ("q1")...)
 	if m.quitting || m.active != i {
@@ -257,7 +261,7 @@ func TestTasksRealSz(t *testing.T) {
 			t.Fatalf("sz %v: %v %s", a, err, out)
 		}
 	}
-	s := &tasksScreen{}
+	s := &tasksScreen{active: true}
 	s.Configure(Env{St: ui.New(bconfig.Default().Colors), NoColor: true})
 	run(t, s, ReportMsg{})
 	if s.err != nil {
@@ -288,5 +292,36 @@ func TestTasksRealSz(t *testing.T) {
 	out, _ := exec.Command("git", "-C", root, "log", "--format=%an %s").CombinedOutput()
 	if !strings.Contains(string(out), "tui-test") {
 		t.Fatalf("writes must be sz commits by the actor:\n%s", out)
+	}
+}
+
+// A hidden Tasks tab skips the 30 s reloads and catches up once when shown.
+func TestTasksLoadOnlyWhileActive(t *testing.T) {
+	f := &fakeTasks{snap: taskFixture()}
+	s := &tasksScreen{be: f}
+	s.Configure(Env{St: ui.New(bconfig.Default().Colors), NoColor: true})
+	run(t, s, ReportMsg{}, ReportMsg{})
+	if f.loads != 0 {
+		t.Fatalf("hidden tab loaded %d times", f.loads)
+	}
+	c := s.SetActive(true)
+	if c == nil {
+		t.Fatal("showing a stale tab must reload")
+	}
+	run(t, s, c())
+	if f.loads != 1 {
+		t.Fatalf("loads = %d, want 1", f.loads)
+	}
+	if s.SetActive(true) != nil {
+		t.Fatal("a fresh tab must not reload on activation")
+	}
+	run(t, s, ReportMsg{})
+	if f.loads != 2 {
+		t.Fatalf("active tab: loads = %d, want 2", f.loads)
+	}
+	s.SetActive(false)
+	run(t, s, ReportMsg{})
+	if f.loads != 2 {
+		t.Fatalf("hidden again: loads = %d, want 2", f.loads)
 	}
 }

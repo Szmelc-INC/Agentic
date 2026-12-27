@@ -51,6 +51,11 @@ type Env struct {
 // Configurable screens get the shared styles once, right after creation.
 type Configurable interface{ Configure(Env) }
 
+// Activatable screens are told when they become or stop being the visible
+// tab (also once for the start tab). ReportMsg still reaches them while
+// hidden; they may defer costly loads until SetActive(true).
+type Activatable interface{ SetActive(active bool) tea.Cmd }
+
 // Filterer screens react to the `/` filter (empty string clears it).
 type Filterer interface{ SetFilter(string) }
 

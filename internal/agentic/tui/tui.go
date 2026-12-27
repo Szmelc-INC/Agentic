@@ -99,7 +99,18 @@ func New(o Options) Model {
 
 // Init starts the first load, the spinner and the 1 s clock.
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.fetchCmd(), m.spin.Tick, clockTick())
+	var act tea.Cmd
+	if a, ok := m.activeScreen().(Activatable); ok {
+		act = a.SetActive(true)
+	}
+	return tea.Batch(m.fetchCmd(), m.spin.Tick, clockTick(), act)
+}
+
+func (m Model) activeScreen() Screen {
+	if m.active < len(m.screens) {
+		return m.screens[m.active]
+	}
+	return nil
 }
 
 func clockTick() tea.Cmd {
@@ -260,12 +271,12 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.sec >= 0 {
 			return m.closeSection(), nil
 		}
-		return m.goTab(m.active + 1), nil
+		return m.goTab(m.active + 1)
 	case "shift+tab":
 		if m.sec >= 0 {
 			return m.closeSection(), nil
 		}
-		return m.goTab(m.active - 1), nil
+		return m.goTab(m.active - 1)
 	case "r":
 		c := m.startFetch()
 		if m.sec >= 0 {
@@ -290,7 +301,7 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if len(k) == 1 && k[0] >= '1' && k[0] <= '9' {
 		if n := int(k[0] - '1'); n < len(m.screens) {
-			return m.closeSection().goTab(n), nil
+			return m.closeSection().goTab(n)
 		}
 		return m, nil
 	}
@@ -312,17 +323,25 @@ func (m Model) captures(k string) bool {
 }
 
 // goTab switches tab (wrapping) and clears the filter.
-func (m Model) goTab(i int) Model {
+func (m Model) goTab(i int) (Model, tea.Cmd) {
 	n := len(m.screens)
 	if n == 0 {
-		return m
+		return m, nil
 	}
 	i = ((i % n) + n) % n
-	if i != m.active {
-		m.active = i
-		m = m.setFilter("")
+	if i == m.active {
+		return m, nil
 	}
-	return m
+	var cmds []tea.Cmd
+	if a, ok := m.activeScreen().(Activatable); ok {
+		cmds = append(cmds, a.SetActive(false))
+	}
+	m.active = i
+	m = m.setFilter("")
+	if a, ok := m.activeScreen().(Activatable); ok {
+		cmds = append(cmds, a.SetActive(true))
+	}
+	return m, tea.Batch(cmds...)
 }
 
 func (m Model) setFilter(f string) Model {
@@ -487,11 +506,11 @@ func (m Model) exec(line string) (tea.Model, tea.Cmd) {
 		if err != nil || n < 1 || n > len(m.screens) {
 			return m.fail(fmt.Sprintf("goto: tab 1..%d", len(m.screens)))
 		}
-		return m.goTab(n - 1), nil
+		return m.goTab(n - 1)
 	}
 	for i, s := range m.screens {
 		if strings.ToLower(s.Title()) == cmd {
-			return m.closeSection().goTab(i), nil
+			return m.closeSection().goTab(i)
 		}
 	}
 	sec := secIndex(m.secs, fkey(cmd))
