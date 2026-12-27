@@ -66,7 +66,7 @@ func (a *armyScreen) View(r *state.Report, w, h int) string {
 				resets = append(resets, win.ResetAt.Local().Format("15:04"))
 			}
 		}
-		rows = append(rows, []string{p.Provider, p.Kind, orDash(strings.Join(names, " / ")),
+		rows = append(rows, []string{providerStyle(s, p.Provider).Render(p.Provider), p.Kind, orDash(strings.Join(names, " / ")),
 			orDash(strings.Join(used, "/")), orDash(firstOf(resets)), a.state(p.State), p.Source})
 	}
 	b.WriteString(s.Table([]string{"PROVIDER", "KIND", "WINDOW", "USED%", "RESETS", "STATE", "SOURCE"}, rows,

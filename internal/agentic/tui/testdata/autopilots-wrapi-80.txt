@@ -1,0 +1,30 @@
+ F12 Autopilots  esc: back to Status                              updated 0s ago
+────────────────────────────────────────────────────────────────────────────────
+1 Central  2 Claude  3 WrAPI  4 Local  5 Router  6 GLM
+WrAPI on
+  model pool  runs 1/1  queue 1
+Guards
+  one run per driver  min score 60
+Workers (1)
+▸ T-0020    10 min  run 1  running  research it
+    wrapi · chatgpt · Skajnet · agent-1225-1450-aaaa
+    /home/user/.local/share/agentic/wrapi-lane/wt/T-0020-1-with-a-long-name-that
+    -does-not-fit-in-eighty-columns
+    step 7
+Queue (1)
+  T-0021   P1      5  more research
+Last results (1)
+  12-25 13:00  T-0019   failed    old research  try 1 on google-ai
+
+
+
+
+
+
+
+
+
+
+
+
+F1 help F3 permissions F4 discovery F12 autopilots   1-9/tab autopilot   s stop…

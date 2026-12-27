@@ -102,7 +102,7 @@ func (s *statusScreen) View(r *state.Report, w, h int) string {
 func (s *statusScreen) provider(p provider.Status, at time.Time, gw int) string {
 	st := s.env.St
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s  %s", st.Bold.Render(fmt.Sprintf("%-8s", p.Provider)), badge(s, p.State))
+	fmt.Fprintf(&b, "%s  %s", providerStyle(st, p.Provider).Bold(true).Render(fmt.Sprintf("%-8s", p.Provider)), badge(s, p.State))
 	if p.Source != "" {
 		fmt.Fprintf(&b, "  %s", st.Dim.Render("source "+p.Source))
 	}

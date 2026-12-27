@@ -1,0 +1,30 @@
+ F12 Autopilots  esc: back to Status                              updated 0s ago
+────────────────────────────────────────────────────────────────────────────────
+1 Central  2 Claude  3 WrAPI  4 Local  5 Router  6 GLM
+ autopilot  on  mode AUTO → NORMAL (opus, high)  budget HIGH  workers 1/2
+  5h ██████░░░░░░░░░░░░░░░│░░  25%  reset in 1h30m · spawn stop 88%, hold 97%, …
+  7d ████████████░░░░░░░░░░░│  50%  reset in 80h · hold 98.5%, kill 99.3%
+  trickle on · last tick 15:00
+  24h: 0 ended · 0 done · 0 blocked · 0 fast failures · 0 HOLD · 0 KILL · 0 FAI…
+Lanes
+  2 Claude     on      1/2  queue 2   opus  5h spawn stop 88%, hold 97%, kill 9…
+  3 WrAPI      on      1/1  queue 1   pool  one run per driver · min score 60
+  4 Local      hold    1/1  queue 0   qwen:q4  GPU gate closed: game:70
+  5 Router     off     0/1  queue 0   auto  not enabled in autopilot.json
+  6 GLM        stopped 1/1  queue 0   zai/glm-4.7-flash  today 3/100 requests, …
+Workers (4)
+▸ T-0010    12 min  run 2  active  build the thing
+    claude · opus · high · ap-t-0010.service
+    /tmp/ap/T-0010-Repo
+  T-0020    10 min  run 1  running  research it
+    wrapi · chatgpt · Skajnet · agent-1225-1450-aaaa
+    /home/user/.local/share/agentic/wrapi-lane/wt/T-0020-1-with-a-long-name-that
+    -does-not-fit-in-eighty-columns
+  T-0030    60 min  run 1  paused  long chore
+    ollama · qwen:q4 · agent-1225-1400-bbbb
+    /home/user/.local/share/agentic/local-lane/out/T-0030/1-1
+  T-0040     0 min  run 1  active  short text
+    zai · zai/glm-4.7-flash · router-glm
+    /home/user/.local/share/agentic/router-lane/out/T-0040
+Verify (0)   Review last never · -
+F1 help F3 permissions F4 discovery F12 autopilots   1-9/tab autopilot   p paus…
