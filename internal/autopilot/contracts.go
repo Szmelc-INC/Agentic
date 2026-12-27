@@ -117,8 +117,9 @@ type WrapiStart struct {
 // WrapiEvent is one entry of a run log in its exact form (`wrapi agent log --json`).
 type WrapiEvent struct {
 	Time   time.Time `json:"time"`
-	Type   string    `json:"type"`
+	Type   string    `json:"type"`  // action | result | note | wait | handover | done | session | error
 	Depth  int       `json:"depth"` // of a helper
+	OK     bool      `json:"ok"`    // of a result
 	Action *struct {
 		Tool string `json:"tool"`
 		Arg  string `json:"arg"`
