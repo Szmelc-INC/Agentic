@@ -20,6 +20,8 @@ import (
 	"github.com/Szmelc-INC/Agentic/internal/budget/config"
 	"github.com/Szmelc-INC/Agentic/internal/budget/snap"
 	"github.com/Szmelc-INC/Agentic/internal/budget/ui"
+
+	"github.com/Szmelc-INC/Agentic/internal/selfexe"
 )
 
 type view int
@@ -107,7 +109,7 @@ type LiveFunc func(now time.Time) (*calc.Reading, string)
 func Run(cfg config.Config, s ui.Styles, live LiveFunc) error {
 	m := New(cfg, s)
 	m.live = live
-	_, err := tea.NewProgram(m, tea.WithAltScreen()).Run()
+	_, err := selfexe.Run(m, tea.WithAltScreen())
 	return err
 }
 

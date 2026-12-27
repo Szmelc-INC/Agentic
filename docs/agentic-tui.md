@@ -71,6 +71,13 @@ and `sz answer` (one writer, every change a git commit in the store, author `$SZ
 autopilot); `🔒` marks private and secret items, and nothing the tab shows leaves the machine. Without an autopilot
 it still lists and edits, without queue.
 
+## Stale binary
+
+Every full-screen TUI here (`agentic tui`, `army tui`, `claude-budget tui`, `ctp`) checks its own executable every
+20 s (`internal/selfexe`). When a rebuild or upgrade replaced it (`/proc/self/exe` ends in ` (deleted)`, or the file
+at that path has a new inode, mtime or size), a red line on top says so and `ctrl+r` quits, restores the terminal
+and re-execs the new build with the same arguments. Without it a dashboard left open keeps running old code for hours.
+
 ## Adding a section
 
 ```go

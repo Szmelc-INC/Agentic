@@ -16,6 +16,8 @@ import (
 
 	"github.com/Szmelc-INC/Agentic/internal/agentic/state"
 	"github.com/Szmelc-INC/Agentic/internal/budget/ui"
+
+	"github.com/Szmelc-INC/Agentic/internal/selfexe"
 )
 
 // Options configure Run / New.
@@ -34,7 +36,7 @@ type Options struct {
 
 // Run starts the full-screen TUI and blocks until it quits.
 func Run(o Options) error {
-	_, err := tea.NewProgram(New(o), tea.WithAltScreen()).Run()
+	_, err := selfexe.Run(New(o), tea.WithAltScreen())
 	return err
 }
 

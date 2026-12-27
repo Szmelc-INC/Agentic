@@ -22,6 +22,8 @@ import (
 	"github.com/Szmelc-INC/Agentic/internal/config"
 	"github.com/Szmelc-INC/Agentic/internal/tmux"
 	"github.com/Szmelc-INC/Agentic/internal/transcript"
+
+	"github.com/Szmelc-INC/Agentic/internal/selfexe"
 )
 
 // Source says which transcript to follow.
@@ -120,8 +122,7 @@ func New(cfg config.Config, src Source, noColor bool) *Model {
 
 // Run starts the program on the terminal.
 func Run(cfg config.Config, src Source, noColor bool) error {
-	p := tea.NewProgram(New(cfg, src, noColor), tea.WithAltScreen(), tea.WithMouseCellMotion())
-	_, err := p.Run()
+	_, err := selfexe.Run(New(cfg, src, noColor), tea.WithAltScreen(), tea.WithMouseCellMotion())
 	return err
 }
 
