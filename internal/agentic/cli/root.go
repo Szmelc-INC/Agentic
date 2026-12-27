@@ -135,6 +135,7 @@ func Execute() int {
 // ExitCode prints err and maps it to an exit code.
 func ExitCode(err error, w io.Writer) int {
 	var x ExitError
+	var coder interface{ ExitCode() int }
 	switch {
 	case err == nil:
 		return 0
@@ -146,6 +147,11 @@ func ExitCode(err error, w io.Writer) int {
 			fmt.Fprintln(w, "agentic:", x.Err)
 		}
 		return x.Code
+	case errors.As(err, &coder): // mounted tools with their own codes (army take: 3, 4)
+		if err.Error() != "" {
+			fmt.Fprintln(w, "agentic:", err)
+		}
+		return coder.ExitCode()
 	}
 	fmt.Fprintln(w, "agentic:", err)
 	return 1
