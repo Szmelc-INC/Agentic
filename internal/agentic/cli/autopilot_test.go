@@ -103,3 +103,23 @@ func TestMountedCommands(t *testing.T) {
 		t.Error("mounted commands must not have their own completion")
 	}
 }
+
+func TestAutopilotViewArgs(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_STATE_HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	for _, c := range []struct{ args, want string }{
+		{"view nope", "panel is one of budget, workers, queue, log, all"},
+		{"loop budget 0", "SECONDS must be a positive number"},
+		{"view budget --watch 1s --json", "does not combine with --json"},
+	} {
+		var out, errb bytes.Buffer
+		root := NewRoot(&out, &errb)
+		root.SetArgs(append([]string{"autopilot"}, strings.Fields(c.args)...))
+		err := root.Execute()
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err %v, want %q", c.args, err, c.want)
+		}
+	}
+}

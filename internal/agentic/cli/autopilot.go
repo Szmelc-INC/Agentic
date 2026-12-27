@@ -59,7 +59,7 @@ func autopilotCmd(e *Env) *cobra.Command {
 	}
 	cmd.AddCommand(
 		&cobra.Command{Use: "status", Short: "Plan, limits, running workers, queue, log tail", Args: cobra.NoArgs, RunE: cmd.RunE},
-		apTick(e), apRank(e), apScore(e), apEscalate(e), apWait(e), apMode(e), apMax(e), apUntil(e), apTrickle(e), apRegulate(e), apLoops(e),
+		apTick(e), apRank(e), apScore(e), apEscalate(e), apWait(e), apMode(e), apMax(e), apUntil(e), apTrickle(e), apRegulate(e), apLoops(e), apTUI(e), apView(e), apLoop(e),
 		&cobra.Command{Use: "stop", Aliases: []string{"pause"}, Short: "Pause spawning (running workers finish their task)", Args: cobra.NoArgs,
 			RunE: withAutopilot(func(_ *cobra.Command, ap *autopilot.Engine, _ []string) error {
 				if err := ap.Pause(); err != nil {
