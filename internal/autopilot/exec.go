@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -315,6 +316,24 @@ func (w CLIWrapi) Log(ctx context.Context, id string, n int) ([]string, error) {
 		return nil, err
 	}
 	return strings.Split(strings.TrimRight(string(b), "\n"), "\n"), nil
+}
+
+// Events implements WrapiAgents.
+func (w CLIWrapi) Events(ctx context.Context, id string, n int) ([]WrapiEvent, error) {
+	b, err := run(ctx, nil, w.Cmd, "agent", "log", "--json", "--no-color", "-n", strconv.Itoa(n), id)
+	if err != nil {
+		return nil, err
+	}
+	var out []WrapiEvent
+	for dec := json.NewDecoder(bytes.NewReader(b)); ; {
+		var x WrapiEvent
+		if err := dec.Decode(&x); errors.Is(err, io.EOF) {
+			return out, nil
+		} else if err != nil {
+			return nil, fmt.Errorf("%s agent log --json: %w", w.Cmd, err)
+		}
+		out = append(out, x)
+	}
 }
 
 // Drivers implements WrapiAgents.

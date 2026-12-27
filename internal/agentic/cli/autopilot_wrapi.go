@@ -106,7 +106,7 @@ func apWrapiErrors(e *Env) *cobra.Command {
 				return e.PrintJSON(es)
 			}
 			for _, x := range es {
-				if err := say(e, "%s  %-12s %-8s %s  %s", x.TS, x.Driver, x.Task, x.Run, strings.TrimSpace(x.Error)); err != nil {
+				if err := say(e, "%s  %-12s %-8s %s  %s", x.TS, x.Driver, x.Task, x.Run, x.Line()); err != nil {
 					return err
 				}
 			}

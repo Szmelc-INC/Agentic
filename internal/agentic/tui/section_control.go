@@ -268,7 +268,7 @@ func (c *controlSection) View(r *state.Report, w, h int) string {
 			}
 		}
 		for _, e := range c.d.Errors {
-			b.WriteString("  " + st.Danger.Render(trunc(fmt.Sprintf("%s %s %s try %d %s: %s", e.TS, e.Task, e.Driver, e.Attempt, e.Run, e.Error), max(20, w-4))) + "\n")
+			b.WriteString("  " + st.Danger.Render(trunc(fmt.Sprintf("%s %s %s try %d %s: %s", e.TS, e.Task, e.Driver, e.Attempt, e.Run, e.Line()), max(20, w-4))) + "\n")
 		}
 	}
 	if v.Local != nil {
