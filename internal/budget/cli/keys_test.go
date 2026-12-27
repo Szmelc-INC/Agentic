@@ -50,7 +50,7 @@ func TestWatchKeys(t *testing.T) {
 	script(ok)
 	run(0)
 	got := sent()
-	for _, w := range []string{"possible promo (promo_credits set)", "New keys: five_hour.bonus, promo_credits.x", "Now non-null: promo_credits", "|warn"} {
+	for _, w := range []string{"possible promo (promo_credits set)", "New keys: five_hour.bonus, promo_credits.x", "|warn"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("alert lacks %q: %q", w, got)
 		}
@@ -59,6 +59,10 @@ func TestWatchKeys(t *testing.T) {
 		t.Errorf("values leaked: %q", got)
 	}
 	run(0)
+	rec(`{"five_hour":null,"promo_credits":{"x":1}}`)
+	run(0)
+	rec(`{"five_hour":{"utilization":1,"bonus":2},"promo_credits":{"x":1}}`)
+	run(0) // a non-promo key toggling is not announced
 	rec(`{"five_hour":{"utilization":1,"bonus":2},"promo_credits":null}`)
 	run(0) // back to null: re-armed silently
 	rec(`{"five_hour":{"utilization":1,"bonus":2},"promo_credits":{"x":1}}`)

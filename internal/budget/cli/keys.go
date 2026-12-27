@@ -43,8 +43,9 @@ func readNames(path string) ([]string, error) {
 }
 
 // watchKeys announces key names new to the usage-endpoint response and
-// top-level keys that turned non-null since the last run (a placeholder such
-// as promo_credits being filled may be a promo that scales both windows, which
+// promo-like top-level keys that turned non-null since the last run (other
+// keys may toggle with usage; a placeholder such as promo_credits being filled
+// may be a promo that scales both windows, which
 // the measured ratio cannot see). The first run only seeds. It returns how
 // many notifications failed (they retry next run).
 func (e *env) watchKeys(dry bool) (int, error) {
@@ -80,7 +81,7 @@ func (e *env) watchKeys(dry bool) (int, error) {
 		}
 	}
 	for _, k := range set {
-		if !slices.Contains(seen.Set, k) {
+		if promoLike(k) && !slices.Contains(seen.Set, k) {
 			filled = append(filled, k)
 		}
 	}
@@ -107,23 +108,14 @@ func (e *env) watchKeys(dry bool) (int, error) {
 // keysAlert names the keys only: values are never stored or sent.
 func keysAlert(added, filled []string) alert.Alert {
 	a := alert.Alert{ID: "oauth-keys", Severity: "ok", Title: "Claude usage endpoint changed"}
-	var promo []string
-	for _, k := range filled {
-		if promoLike(k) {
-			promo = append(promo, k)
-		}
-	}
 	var desc []string
-	if len(promo) > 0 {
-		a.Severity, a.Title = "warn", "Claude usage endpoint: possible promo ("+strings.Join(promo, ", ")+" set)"
+	if len(filled) > 0 {
+		a.Severity, a.Title = "warn", "Claude usage endpoint: possible promo ("+strings.Join(filled, ", ")+" set)"
 		desc = append(desc, "A promo that scales both windows is invisible to the measured ratio. "+
 			"Check the usage page, then `claude-budget promo set --factor F --until DATE`.")
 	}
 	if len(added) > 0 {
 		desc = append(desc, "New keys: "+strings.Join(added, ", "))
-	}
-	if len(filled) > 0 {
-		desc = append(desc, "Now non-null: "+strings.Join(filled, ", "))
 	}
 	a.Desc = strings.Join(desc, "\n")
 	return a

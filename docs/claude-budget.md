@@ -85,11 +85,11 @@ unchanged, so usage readings alone cannot show it. That is what `promo` is for:
 - `claude-budget promo set --factor 2 --until 2027-01-03` enters one you know of.
 - The endpoint itself: `oauth-keys-set.json` lists the top-level keys of the
   last response whose value is not null (names only). `watch` announces key
-  names it has not seen before and keys that turned non-null since the last
-  run (first run only seeds; state in `oauth-keys-seen.json`). A placeholder
-  such as `promo_credits`, `omelette_promotional` or `amber_cistern_offer`
-  turning non-null is flagged as a possible promo (warn); check the usage page
-  and enter it with `promo set`.
+  names it has not seen before (first run only seeds; state in
+  `oauth-keys-seen.json`). A promo-like placeholder such as `promo_credits`,
+  `omelette_promotional` or `amber_cistern_offer` turning non-null is flagged
+  as a possible promo (warn); check the usage page and enter it with
+  `promo set`.
 
 A confirmed promo that ends before the 7d reset is the deadline of the burn
 window below: the same share of the 7d allowance buys more work until then.
