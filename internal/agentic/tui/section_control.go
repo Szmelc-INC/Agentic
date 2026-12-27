@@ -42,6 +42,8 @@ type controlData struct {
 	Ratings []autopilot.Rating
 	Errors  []autopilot.WrapiError
 	Reg     []regPoint
+	Review  time.Time // last daily review start (state file review.last)
+	RevLine string    // newest log line about a review
 }
 
 // regPoint is one `regulate u5=… u7=… running=N Lx→Ly …` log line.
@@ -107,7 +109,15 @@ func (c *controlSection) do(act func(context.Context) (string, error)) tea.Cmd {
 		m.d.View = eng.Look(ctx, 12)
 		m.d.Ratings = eng.Ratings()
 		m.d.Errors = eng.LaneErrors(3, "")
-		m.d.Reg = regHistory(eng.St.Tail(600))
+		tail := eng.St.Tail(600)
+		m.d.Reg = regHistory(tail)
+		m.d.Review = eng.St.ModTime("review.last")
+		for i := len(tail) - 1; i >= 0; i-- {
+			if strings.Contains(tail[i], "review") {
+				m.d.RevLine = tail[i]
+				break
+			}
+		}
 		return m
 	}
 }
@@ -238,6 +248,18 @@ func (c *controlSection) View(r *state.Report, w, h int) string {
 	for _, q := range v.Queue[:min(3, len(v.Queue))] {
 		b.WriteString("  " + autopilot.RenderQueued(st, q) + "\n")
 	}
+	var verify []string
+	for _, q := range v.Queue {
+		if slices.Contains(q.Tags, autopilot.TagVerify) {
+			verify = append(verify, q.ID)
+		}
+	}
+	rev := "never"
+	if !c.d.Review.IsZero() {
+		rev = c.d.Review.Local().Format("2006-01-02 15:04")
+	}
+	fmt.Fprintf(&b, "%s %s  %s %s\n", st.Header.Render("Verify"), st.Dim.Render(fmt.Sprintf("(%d) %s", len(verify), strings.Join(verify, " "))),
+		st.Header.Render("Review"), st.Dim.Render(trunc("last "+rev+" · "+orDash(c.d.RevLine), max(20, w-30))))
 	if v.Lane != nil {
 		b.WriteString(strings.TrimRight(autopilot.RenderLane(st, *v.Lane, 3), "\n") + "\n")
 		if len(c.d.Ratings) > 0 {

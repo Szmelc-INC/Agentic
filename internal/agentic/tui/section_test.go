@@ -115,7 +115,7 @@ func TestControlSection(t *testing.T) {
 		}
 	}
 	press(fkeyMsg(2))
-	want(t, view(m), "autopilot", "25%", "Regulator", "L2→L3", "u5", "▁", "2 decisions", "T-0001", "running one", "queue 2")
+	want(t, view(m), "autopilot", "25%", "Regulator", "L2→L3", "u5", "▁", "2 decisions", "T-0001", "running one", "queue 2", "Verify (0)", "Review", "last never")
 	press(typ("+")[0])
 	want(t, view(m), "workers 1/3", "worker cap raised")
 	press(typ("e")[0])
