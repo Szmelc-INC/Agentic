@@ -267,7 +267,14 @@ func (w CLIWrapi) Prepare(ctx context.Context, ws Workspace) error {
 		}
 	}
 	for name, text := range ws.Files {
-		if err := os.WriteFile(filepath.Join(ws.Dir, filepath.Base(name)), []byte(text), 0o644); err != nil {
+		if !filepath.IsLocal(name) { // never outside the run dir
+			name = filepath.Base(name)
+		}
+		p := filepath.Join(ws.Dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
 			return err
 		}
 	}

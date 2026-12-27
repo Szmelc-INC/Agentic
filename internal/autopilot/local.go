@@ -386,8 +386,10 @@ func (e *Engine) localStart(ctx context.Context, rows []laneRun, t Task, attempt
 			t.ID, t.Title, l.Model, attempt, now.Format(time.DateTime))}
 		onboardFile := ""
 		if onboard != "" { // a file, not brief text: the harness caps one message (wrapi agent: 8000 chars)
-			onboardFile = "ONBOARD.md"
+			// Internal text: a dir that ignores itself keeps it out of `git add -A` in a repo worktree.
+			onboardFile = ".lane/ONBOARD.md"
 			ws.Files[onboardFile] = onboard + "\n"
+			ws.Files[".lane/.gitignore"] = "*\n"
 		}
 		brief, err = e.Cfg.Prompt("local", PromptData{ID: t.ID, Title: title, Body: body, Repo: repo != "",
 			Model: l.Model, Private: private(t), Onboard: onboardFile})
