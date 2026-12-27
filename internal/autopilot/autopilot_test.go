@@ -257,6 +257,7 @@ func TestDryRunChangesNothing(t *testing.T) {
 	_ = os.Remove(filepath.Join(e.Cfg.StateDir, "runs"))
 	_ = os.Remove(filepath.Join(e.Cfg.StateDir, "local"))
 	_ = os.Remove(filepath.Join(e.Cfg.StateDir, "wrapi"))
+	_ = os.Remove(filepath.Join(e.Cfg.StateDir, "router"))
 	var out bytes.Buffer
 	e.DryRun(&out)
 	if err := e.Tick(context.Background()); err != nil {
