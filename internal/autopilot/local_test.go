@@ -42,6 +42,9 @@ func (f *fakeLocal) Prepare(_ context.Context, w Workspace) error {
 		return err
 	}
 	for n, s := range w.Files {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(w.Dir, n)), 0o755); err != nil {
+			return err
+		}
 		if err := os.WriteFile(filepath.Join(w.Dir, n), []byte(s), 0o644); err != nil {
 			return err
 		}
@@ -207,8 +210,11 @@ func TestLocalGateSpawn(t *testing.T) {
 	if s.Driver != "ollama-uncensored" || s.Private || !strings.Contains(s.Brief, "progress.md") || !strings.Contains(s.Brief, "@delegate") {
 		t.Fatalf("start %+v", s)
 	}
-	if !strings.HasPrefix(s.Brief, "# ONBOARD\nBoard at ~/board\n\n---\nTask T-0001") {
-		t.Fatalf("onboarding not on top, or home path leaked to a run with helpers: %q", s.Brief)
+	if !strings.HasPrefix(s.Brief, "First read .lane/ONBOARD.md") || strings.Contains(s.Brief, "Board at") {
+		t.Fatalf("brief must name the onboarding file, not inline it: %q", s.Brief)
+	}
+	if b, err := os.ReadFile(filepath.Join(s.Dir, ".lane/ONBOARD.md")); err != nil || string(b) != "# ONBOARD\nBoard at ~/board\n" {
+		t.Fatalf("ONBOARD.md (home path must become ~ for a run with helpers) %q %v", b, err)
 	}
 	b, err := os.ReadFile(filepath.Join(s.Dir, "progress.md"))
 	if err != nil || !strings.Contains(string(b), "T-0001") || !strings.Contains(string(b), "run new-1 started") {
@@ -242,8 +248,8 @@ func TestLocalGateSpawn(t *testing.T) {
 	if len(l.starts) != 2 || !l.starts[1].Private || strings.Contains(l.starts[1].Brief, "@delegate") {
 		t.Fatalf("private start %+v", l.starts[1:])
 	}
-	if !strings.Contains(l.starts[1].Brief, "Board at "+home()+"/board") {
-		t.Fatalf("private run: onboarding keeps real paths: %q", l.starts[1].Brief)
+	if b, _ := os.ReadFile(filepath.Join(l.starts[1].Dir, ".lane/ONBOARD.md")); !strings.Contains(string(b), "Board at "+home()+"/board") {
+		t.Fatalf("private run: onboarding keeps real paths: %q", b)
 	}
 	// A missing onboarding file is no onboarding, never a failed start.
 	if readOnboard(filepath.Join(t.TempDir(), "nope.md")) != "" || readOnboard("") != "" {
@@ -374,5 +380,35 @@ func TestRoDirsAndAdopt(t *testing.T) {
 	}
 	if err := e.LocalSync(context.Background()); err != nil || !slices.Equal(l.stops, []string{"agent-1"}) || g.open {
 		t.Fatalf("adopted run not paused on a closed gate: %v %v", err, l.stops)
+	}
+}
+
+// The onboarding file is internal: in a repo worktree git must not see it.
+func TestPrepareHidesLaneDir(t *testing.T) {
+	ctx, repo, origin := context.Background(), t.TempDir(), t.TempDir()
+	git := func(dir string, a ...string) string {
+		t.Helper()
+		b, err := run(ctx, nil, "git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com"}, a...)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	git(origin, "init", "-q", "-b", "main")
+	git(origin, "commit", "-q", "--allow-empty", "-m", "x")
+	git(repo, "clone", "-q", origin, ".")
+	ws := Workspace{Dir: filepath.Join(t.TempDir(), "w"), Repo: repo, Branch: "local/x", Files: map[string]string{
+		"progress.md": "p", ".lane/ONBOARD.md": "secret", ".lane/.gitignore": "*\n", "../escape.md": "e"}}
+	if err := (CLIWrapi{}).Prepare(ctx, ws); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(ws.Dir, ".lane/ONBOARD.md")); err != nil || string(b) != "secret" {
+		t.Fatalf("%q %v", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(ws.Dir, "..", "escape.md")); err == nil {
+		t.Fatal("a file name escaped the run dir")
+	}
+	if st := git(ws.Dir, "status", "--porcelain", "-uall"); strings.Contains(st, ".lane") || !strings.Contains(st, "progress.md") {
+		t.Fatalf("git status: %q", st)
 	}
 }
