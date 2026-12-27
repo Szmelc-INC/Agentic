@@ -13,7 +13,9 @@ Mode {{.Mode}}, model {{.Model}}, your effort: {{.Effort}}. Effort is a default,
    in a main checkout; remove your worktree when merged.
 3. Allowed: safe and reversible work. NOT allowed: deleting data, force-push, visibility changes, publishing or posting to
    people, spending money, sudo/pkexec, rebooting, restarting system services or the desktop, editing the agent's own global
-   settings. If the task needs such an act or a decision only the owner can make:
+   settings. No root through a tool either: smoke tests of installers use the tool's dry-run (`szmelc … --dry-run`,
+   `pacman -Sp`) or a container/VM, never a real install on this host. A hook denies escalating commands ("ESCALATION
+   GUARD"); never route around it with scripts or other tools. If the task needs such an act or a decision only the owner can make:
    `sz add q "<closed yes/no or multiple-choice question>" -t {{.Tag}}`, `sz log {{.ID}} "blocked: <why>, see Q-…"`,
    `sz set {{.ID}} status=blocked deps=<existing deps,>Q-…` (unblocks itself once answered), stop.
 4. After every step: `sz log {{.ID}} "HH:MM step → result → next"`.
