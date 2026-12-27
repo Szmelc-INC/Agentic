@@ -344,6 +344,19 @@ func (e *Engine) localTick(ctx context.Context, tasks []Task) {
 	}
 }
 
+// readOnboard returns the owner's onboarding brief at path, trimmed; a
+// missing or unreadable file is no onboarding, never a failed start.
+func readOnboard(path string) string {
+	if path == "" {
+		return ""
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
 // localStart prepares a fresh workspace and starts one run.
 func (e *Engine) localStart(ctx context.Context, rows []laneRun, t Task, attempt int) ([]laneRun, error) {
 	l, now := e.Cfg.Local, e.St.Now()
@@ -363,13 +376,14 @@ func (e *Engine) localStart(ctx context.Context, rows []laneRun, t Task, attempt
 				ws.Dir += fmt.Sprintf("-%d", now.Unix())
 			}
 		}
-		title := t.Title
+		title, onboard := t.Title, readOnboard(l.Onboard)
 		if !private(t) { // the run may hand parts to web helpers: no private paths in the brief
 			h := home()
 			title, body = strings.ReplaceAll(title, h, "~"), strings.ReplaceAll(body, h, "~")
+			onboard = strings.ReplaceAll(onboard, h, "~")
 		}
 		brief, err = e.Cfg.Prompt("local", PromptData{ID: t.ID, Title: title, Body: body, Repo: repo != "",
-			Model: l.Model, Private: private(t)})
+			Model: l.Model, Private: private(t), Onboard: onboard})
 	}
 	run := ""
 	if err == nil {

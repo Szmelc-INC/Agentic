@@ -1,4 +1,7 @@
-Task {{.ID}}: {{.Title}}
+{{if .Onboard}}{{.Onboard}}
+
+---
+{{end}}Task {{.ID}}: {{.Title}}
 
 {{.Body}}
 

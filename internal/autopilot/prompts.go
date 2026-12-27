@@ -31,6 +31,7 @@ type PromptData struct {
 	Body     string // task body without header, log and repo line (wrapi)
 	Repo     bool   // the run dir is a worktree of a repo (wrapi, local)
 	Private  bool   // the task must not leave the machine (local)
+	Onboard  string // the owner's onboarding brief on top of the brief, "" = none (local)
 }
 
 // PromptSource returns the template text and where it came from. An override

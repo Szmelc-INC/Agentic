@@ -294,6 +294,9 @@ at 1 and run nothing else on the GPU beside the lane.
   - `local start` clears the fast-failure stop and the runs' resume/stall counters, re-syncs with the gate and kicks
     a tick. The WrAPI lane needs none of this (no gate; its runs time out within `timeout` and a refusing driver is
     switched at once); the router lane is synchronous.
+- **Onboarding**: the file `onboard` (default `~/.config/agentic/local/ONBOARD.md`: who the owner is, where things
+  are, how to work) goes on top of every run's brief, separated by `---`; home paths become `~` for runs with helpers.
+  A missing file means no onboarding (the run still starts); `"onboard": ""` turns it off.
 - **Isolation** as on the WrAPI lane: a fresh dir under `out_dir`, or for a task with a `repo: PATH` line a fresh
   worktree on branch `local/<ID>-<attempt>` from `origin/main`; no `--net`; never a push, merge, tag or `done`.
 - **Private tasks** may run here (`private: true`, the default): the run gets `--depth 0` (no `@delegate` helpers),
