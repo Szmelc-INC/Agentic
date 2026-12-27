@@ -578,3 +578,9 @@ func (d dryNotify) Notify(_ context.Context, level, title string, fields ...stri
 	fmt.Fprintf(d.w, "notify  [%s] %s %s\n", level, title, strings.Join(fields, " "))
 	return nil
 }
+
+// Answer runs `sz answer ID TEXT` (one answer per actor; again = update).
+func (t SzTasks) Answer(ctx context.Context, id, text string) error {
+	_, err := run(ctx, []string{"SZ_BY=" + t.By}, t.Cmd, "answer", id, text)
+	return err
+}

@@ -30,7 +30,7 @@ func tuiCmd(e *Env) *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "tui",
-		Short: "Full-screen dashboard: status, sessions, profiles, backups, ARMY, centrala, autopilot",
+		Short: "Full-screen dashboard: status, sessions, profiles, backups, ARMY, centrala, autopilot, tasks",
 		Long: "Opens a navigable terminal UI over the same data as `agentic status`.\n" +
 			"Keys: tab/shift+tab or 1-9 switch tabs, / filters, : opens the command palette,\n" +
 			"r refreshes, ? or F1 shows help, q quits. Bare `agentic` on a terminal opens it too.\n" +
