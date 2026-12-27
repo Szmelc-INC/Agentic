@@ -59,7 +59,7 @@ func autopilotCmd(e *Env) *cobra.Command {
 	}
 	cmd.AddCommand(
 		&cobra.Command{Use: "status", Short: "Plan, limits, running workers, queue, log tail", Args: cobra.NoArgs, RunE: cmd.RunE},
-		apTick(e), apRank(e), apScore(e), apEscalate(e), apWait(e), apMode(e), apMax(e), apUntil(e), apTrickle(e), apRegulate(e),
+		apTick(e), apRank(e), apScore(e), apEscalate(e), apWait(e), apMode(e), apMax(e), apUntil(e), apTrickle(e), apRegulate(e), apLoops(e),
 		&cobra.Command{Use: "stop", Aliases: []string{"pause"}, Short: "Pause spawning (running workers finish their task)", Args: cobra.NoArgs,
 			RunE: withAutopilot(func(_ *cobra.Command, ap *autopilot.Engine, _ []string) error {
 				if err := ap.Pause(); err != nil {
@@ -128,6 +128,58 @@ func apRegulate(e *Env) *cobra.Command {
 		}),
 	}
 	cmd.Flags().BoolVar(&dry, "dry-run", false, "print the decision, change nothing")
+	return cmd
+}
+
+func apLoops(e *Env) *cobra.Command {
+	var n int
+	cmd := &cobra.Command{
+		Use:   "loops [LOOP] [on|off]",
+		Short: "Feedback loop journal (loops.jsonl) and the loops kill switch",
+		Long: "Prints the newest steps of the regulating loops (L0 worker … L4 meta, docs/agentic-loops.md),\n" +
+			"oldest first. LOOP filters by name or layer (L1, L2-pace). `off` sets the kill switch: loops keep\n" +
+			"measuring and logging but stop actuating; the hold and kill limits stay in force. `on` clears it.",
+		Example: "  agentic autopilot loops\n  agentic autopilot loops L1 -n 5\n  agentic autopilot loops off",
+		Args:    cobra.MaximumNArgs(2),
+		ValidArgs: []string{"on", "off", autopilot.LoopWorker, autopilot.LoopScheduler, autopilot.LoopPace,
+			autopilot.LoopRanker, autopilot.LoopMeta},
+		RunE: withAutopilot(func(_ *cobra.Command, ap *autopilot.Engine, args []string) error {
+			loop := ""
+			for _, a := range args {
+				switch a {
+				case "on", "off":
+					if err := ap.SetLoopsOff(a == "off"); err != nil {
+						return err
+					}
+					return say(e, "loops: %s", map[bool]string{true: "OFF (kill switch: log only, guards stay)", false: "on"}[a == "off"])
+				default:
+					loop = a
+				}
+			}
+			rs := ap.Loops(loop, n)
+			if e.JSON {
+				return e.PrintJSON(map[string]any{"off": ap.LoopsOff(), "records": rs})
+			}
+			state := "on"
+			if ap.LoopsOff() {
+				state = "OFF (kill switch)"
+			}
+			fmt.Fprintf(e.Out, "loops: %s, %d records\n", state, len(rs))
+			for _, r := range rs {
+				flag := ""
+				if r.Frozen {
+					flag = " FROZEN"
+				}
+				if !r.Measured {
+					flag += " unmeasured"
+				}
+				fmt.Fprintf(e.Out, "%s %-12s %s %s→%s sp=%.3f err=%+.3f%s: %s\n", time.Unix(r.At, 0).Format("01-02 15:04"),
+					r.Loop, r.Actuator, r.From, r.To, r.Setpoint, r.Error, flag, r.Why)
+			}
+			return nil
+		}),
+	}
+	cmd.Flags().IntVarP(&n, "tail", "n", 20, "newest N records (0 = all)")
 	return cmd
 }
 

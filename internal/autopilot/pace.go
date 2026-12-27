@@ -107,6 +107,7 @@ func (e *Engine) autoPace(ctx context.Context, p plan.Result) (Config, float64) 
 	c, pc := e.Cfg.pace(p, now, e.Facts(now), seen && old.Burn.Now)
 	b, _ := json.Marshal(pc)
 	_ = e.St.Put("pace.json", string(b))
+	e.loopLog(e.Cfg.paceRecord(p.U7, p.H7, old, seen, pc))
 	if old.Burn.Now != pc.Burn.Now || (seen && (old.Max != pc.Max || math.Abs(old.Ratio-pc.Ratio) > 0.2*old.Ratio)) {
 		e.St.Log("%s", pc)
 		title := "autopilot pace: steady"
