@@ -350,6 +350,11 @@ func (e *Engine) RouterGuard(ctx context.Context, r Router) (string, string) {
 		return "hold", r.ID() + " lane stopped"
 	}
 	u, err := e.api(r).Usage(ctx)
+	return e.routerVerdict(r, u, err)
+}
+
+// routerVerdict judges one meter reading of lane r.
+func (e *Engine) routerVerdict(r Router, u RouterUsage, err error) (string, string) {
 	if err != nil {
 		return "hold", "meter: " + err.Error()
 	}

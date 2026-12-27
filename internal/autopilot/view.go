@@ -54,6 +54,12 @@ type View struct {
 
 // Look gathers a View without changing anything.
 func (e *Engine) Look(ctx context.Context, logLines int) View {
+	v, _ := e.look(ctx, logLines)
+	return v
+}
+
+// look is Look plus the task listing it was made from.
+func (e *Engine) look(ctx context.Context, logLines int) (View, []Task) {
 	now := e.St.Now()
 	v := View{At: now, State: "on", Mode: e.Mode(), Max: e.MaxWorkers(), Trickle: !e.St.Has("trickle-off"),
 		Timer: e.Units.Active(ctx, e.Cfg.Timer), LastTick: e.St.Get("last-tick"), Log: e.St.Tail(logLines),
@@ -120,7 +126,7 @@ func (e *Engine) Look(ctx context.Context, logLines int) View {
 		g := e.Gate(ctx)
 		v.Gate = &g
 	}
-	return v
+	return v, tasks
 }
 
 // Workers lists the running workers, without titles and log lines.
