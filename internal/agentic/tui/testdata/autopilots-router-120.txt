@@ -1,0 +1,44 @@
+ F12 Autopilots  esc: back to Status                                                                      updated 0s ago
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+1 Central  2 Claude  3 WrAPI  4 Local  5 Router  6 GLM
+Router off     not enabled in autopilot.json
+  model auto  runs 0/1  queue 0
+Workers (0)
+  none running
+Queue (0)
+Last results (0)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+F1 help F3 permissions F4 discovery F12 autopilots   1-9/tab autopilot   s stop/start   t tick   esc back   q quit   ta…

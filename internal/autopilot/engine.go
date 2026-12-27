@@ -198,6 +198,7 @@ func (e *Engine) spawn(ctx context.Context, id, prompt string, d PromptData) boo
 	}
 	_ = e.St.Put("runs/"+id+".start", e.St.Now().Unix())
 	_ = e.St.Put("runs/"+id+".eff", d.Effort)
+	_ = e.St.Put("runs/"+id+".model", d.Model)
 	e.St.Log("spawn %s model=%s effort=%s", id, d.Model, d.Effort)
 	return true
 }

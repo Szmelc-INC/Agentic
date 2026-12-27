@@ -218,15 +218,14 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.openHelp(), nil
 		}
 		m.help = false
-		for i, s := range m.secs {
-			if s.fkey == n {
-				if i == m.sec {
-					return m.closeSection(), nil
-				}
-				return m.openSection(i)
-			}
+		switch i := secIndex(m.secs, n); i {
+		case -1:
+			return m, nil
+		case m.sec:
+			return m.closeSection(), nil
+		default:
+			return m.openSection(i)
 		}
-		return m, nil
 	}
 	if m.help {
 		switch k {
@@ -246,6 +245,9 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.filterKey(msg)
 	}
 	m.flash = ""
+	if m.captures(k) {
+		return m.toScreen(msg)
+	}
 	switch k {
 	case "q":
 		m.quitting = true
@@ -293,6 +295,15 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	return m.toScreen(msg)
+}
+
+// captures reports whether the open section takes key k before the core.
+func (m Model) captures(k string) bool {
+	if m.sec < 0 {
+		return false
+	}
+	c, ok := m.secs[m.sec].s.(Capturer)
+	return ok && c.Captures(k)
 }
 
 // goTab switches tab (wrapping) and clears the filter.
@@ -478,13 +489,18 @@ func (m Model) exec(line string) (tea.Model, tea.Cmd) {
 			return m.closeSection().goTab(i), nil
 		}
 	}
+	sec := secIndex(m.secs, fkey(cmd))
 	for i, s := range m.secs {
-		if strings.ToLower(s.s.Title()) == cmd || "f"+itoa(s.fkey) == cmd {
-			if i == m.sec {
-				return m, nil
-			}
-			return m.openSection(i)
+		if strings.ToLower(s.s.Title()) == cmd {
+			sec = i
 		}
+	}
+	switch sec {
+	case -1:
+	case m.sec:
+		return m, nil
+	default:
+		return m.openSection(sec)
 	}
 	return m.fail("unknown command: " + f[0])
 }
@@ -507,12 +523,12 @@ func (m Model) helpText() string {
 		names = append(names, strings.ToLower(s.s.Title()))
 	}
 	if len(names) > 0 {
-		b.WriteString("- section names: `" + strings.Join(names, "`, `") + "` (or `f2`…)\n")
+		b.WriteString("- section names: `" + strings.Join(names, "`, `") + "` (or `f12`…)\n")
 	}
 	b.WriteString("- `Tab` completes a command\n")
 	b.WriteString("\n## Sections (F-keys, from any tab)\n\n- `F1`  this help\n")
 	for _, s := range m.secs {
-		fmt.Fprintf(&b, "- `F%d`  %s (again or `esc`: back to the tabs)\n", s.fkey, s.s.Title())
+		fmt.Fprintf(&b, "- `F%d`  %s%s (again or `esc`: back to the tabs)\n", s.fkey, s.s.Title(), aliasNote(s.fkey))
 	}
 	b.WriteString("\n## Docs\n\n")
 	for _, d := range helpDocs {
@@ -578,6 +594,9 @@ func (m Model) tabs(level int) string {
 	var parts []string
 	if m.sec >= 0 {
 		parts = append(parts, st.Title.Render(fmt.Sprintf("F%d %s", m.secs[m.sec].fkey, m.secs[m.sec].s.Title())))
+		if m.captures("1") { // the digits are the section's own tabs: do not offer the core's
+			return parts[0] + " " + st.Dim.Render("esc: back to "+m.screens[m.active].Title())
+		}
 	}
 	for i, s := range m.screens {
 		label := fmt.Sprintf("[%d] %s", i+1, s.Title())

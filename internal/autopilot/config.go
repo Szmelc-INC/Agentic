@@ -91,6 +91,7 @@ type Config struct {
 	Assignee   string   `json:"assignee"`    // name used to claim tasks
 	MaxWorkers int      `json:"max_workers"` // `autopilot max N` overrides
 	Mode       string   `json:"mode"`        // `autopilot mode X` overrides
+	Worktrees  string   `json:"worktrees"`   // glob of a worker's git worktrees, {ID} = task id (what the worker prompt asks for)
 	HoldAllow  []string `json:"hold_allow"`  // commands a worker may still run during a hold
 	Models     Models   `json:"models"`
 	Limits     Limits   `json:"limits"`
@@ -186,6 +187,7 @@ func DefaultConfig() Config {
 		Assignee:   "autopilot",
 		MaxWorkers: 2,
 		Mode:       "AUTO",
+		Worktrees:  "/tmp/ap/{ID}-*",
 		HoldAllow:  []string{"git", "sz", "centrala", "dc-notify"},
 		Models:     Models{High: "opus", Normal: "sonnet", Eco: "haiku"},
 		Limits: Limits{Spawn5: 0.88, Eco5: 0.95, Hold5: 0.97, Kill5: 0.99, Hold7: 0.985, Kill7: 0.993,
@@ -227,7 +229,7 @@ func LoadConfig(path string) (Config, error) {
 			return c, fmt.Errorf("%s: %w", path, err)
 		}
 	}
-	c.StateDir, c.PromptDir = expand(c.StateDir), expand(c.PromptDir)
+	c.StateDir, c.PromptDir, c.Worktrees = expand(c.StateDir), expand(c.PromptDir), expand(c.Worktrees)
 	c.Wrapi.OutDir, c.Wrapi.Worktree = expand(c.Wrapi.OutDir), expand(c.Wrapi.Worktree)
 	c.Local.OutDir, c.Local.Worktree, c.Local.Gate = expand(c.Local.OutDir), expand(c.Local.Worktree), expand(c.Local.Gate)
 	c.Local.Onboard = expand(c.Local.Onboard)

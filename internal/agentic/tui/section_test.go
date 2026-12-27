@@ -56,7 +56,7 @@ func TestFKeyFromAnyTab(t *testing.T) {
 	eng, _ := fakeEngine(t)
 	secOf[*controlSection](t, m).open = func() (*autopilot.Engine, error) { return eng, nil }
 	m = send(t, m, reportMsg{r}, tea.WindowSizeMsg{Width: 120, Height: 30})
-	want(t, view(m), "F1 help", "F2 autopilots", "F3 permissions", "F4 discovery")
+	want(t, view(m), "F1 help", "F3 permissions", "F4 discovery", "F12 autopilots")
 	m = send(t, m, typ("3")...)
 	if fkeyMsg(2).(tea.KeyMsg).String() != "f2" {
 		t.Fatalf("key %q", fkeyMsg(2).(tea.KeyMsg).String())
@@ -65,7 +65,7 @@ func TestFKeyFromAnyTab(t *testing.T) {
 	if !m.help {
 		t.Fatal("F1 did not open the help")
 	}
-	want(t, ansi.Strip(m.helpText()), "Sections", "F2", "Autopilots", "docs/agentic-autopilot.md", "Profiles")
+	want(t, ansi.Strip(m.helpText()), "Sections", "F12", "Autopilots (or F2)", "docs/agentic-autopilot.md", "Profiles")
 	m = send(t, m, fkeyMsg(1))
 	if m.help {
 		t.Fatal("F1 again must close the help")
@@ -74,24 +74,30 @@ func TestFKeyFromAnyTab(t *testing.T) {
 	if m.sec < 0 {
 		t.Fatal("F2 did not open")
 	}
-	want(t, view(m), "F2 Autopilots", "loading…")
+	want(t, view(m), "F12 Autopilots", "loading…") // F2 is its alias
 	m = send(t, m, key(tea.KeyEsc))
 	if m.sec >= 0 || m.active != 2 {
 		t.Fatalf("esc: sec %d active %d", m.sec, m.active)
 	}
-	m = send(t, m, fkeyMsg(2), fkeyMsg(2))
+	m = send(t, m, fkeyMsg(2), fkeyMsg(12))
 	if m.sec >= 0 {
-		t.Fatal("F2 twice must close it")
+		t.Fatal("F12 must close what F2 opened")
 	}
-	m = send(t, m, fkeyMsg(2), typ("1")[0])
+	m = send(t, m, fkeyMsg(3), typ("1")[0])
 	if m.sec >= 0 || m.active != 0 {
 		t.Fatal("a tab key must leave the section")
 	}
 	m = send(t, m, typ(":")[0])
 	m = send(t, m, typ("autopilots")...)
 	m = send(t, m, key(tea.KeyEnter))
-	if m.sec < 0 || m.secs[m.sec].fkey != 2 {
-		t.Fatal(":autopilots did not open F2")
+	if m.sec < 0 || m.secs[m.sec].fkey != 12 {
+		t.Fatal(":autopilots did not open F12")
+	}
+	m = send(t, m, key(tea.KeyEsc), typ(":")[0])
+	m = send(t, m, typ("f2")...)
+	m = send(t, m, key(tea.KeyEnter))
+	if m.sec < 0 || m.secs[m.sec].fkey != 12 {
+		t.Fatal(":f2 did not open F12")
 	}
 	m = send(t, m, fkeyMsg(9)) // unbound key: no-op
 	if m.sec < 0 {
@@ -117,14 +123,14 @@ func TestControlSection(t *testing.T) {
 	press(fkeyMsg(2))
 	want(t, view(m), "autopilot", "25%", "Regulator", "L2→L3", "u5", "▁", "2 decisions", "T-0001", "running one", "queue 2", "Verify (0)", "Review", "last never")
 	press(typ("+")[0])
-	want(t, view(m), "workers 1/3", "worker cap raised")
+	want(t, view(m), "workers 1/3", "worker cap raised to 3")
 	press(typ("e")[0])
 	want(t, view(m), "next run of T-0001 at effort")
 	if got := eng.St.Get("runs/T-0001.effort"); got == "" {
 		t.Fatal("escalate wrote nothing")
 	}
 	press(typ("x")[0])
-	want(t, view(m), "kill T-0001?")
+	want(t, view(m), "kill T-0001 (ap-t-0001.service)?")
 	press(typ("n")[0])
 	press(typ("x")[0])
 	press(typ("y")[0])
@@ -138,7 +144,7 @@ func TestControlSection(t *testing.T) {
 	m2 := New(Options{St: ui.New(bconfig.Default().Colors), NoColor: true, Now: func() time.Time { return t0 },
 		Gather: func(context.Context) state.Report { return r }})
 	secOf[*controlSection](t, m2).open = func() (*autopilot.Engine, error) { return nil, nil }
-	m2 = send(t, m2, reportMsg{r}, tea.WindowSizeMsg{Width: 120, Height: 30}, fkeyMsg(2))
+	m2 = send(t, m2, reportMsg{r}, tea.WindowSizeMsg{Width: 120, Height: 30}, fkeyMsg(12))
 	want(t, view(m2), "not set up", "Budget", "claude", "78%", "HIGH")
 }
 

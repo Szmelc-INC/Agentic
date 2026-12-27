@@ -23,6 +23,11 @@ type Section interface {
 	Refresh() time.Duration // <=0: only on open and `r`
 }
 
+// Capturer is a Section that takes some keys before the core does (its own
+// tabs on 1-9, every key while a confirmation is open). ctrl+c, the F-keys and
+// the overlays always stay with the core.
+type Capturer interface{ Captures(key string) bool }
+
 // RefreshMsg asks the open section to reload its data (in a tea.Cmd).
 type RefreshMsg struct{}
 
@@ -33,9 +38,16 @@ type secEntry struct {
 
 var sections []secEntry
 
+// secAliases are extra F-keys of a section: alias key → its real key.
+var secAliases = map[int]int{}
+
+// RegisterSectionAlias makes F-key alias open the section on fkey (a section
+// registered on alias itself wins).
+func RegisterSectionAlias(alias, fkey int) { secAliases[alias] = fkey }
+
 // RegisterSection binds a section to function key fkey (2..12; F1 is the
 // help). Registering a taken key replaces the earlier section. Built-ins:
-// F2 Autopilots, F3 Permissions, F4 Discovery.
+// F3 Permissions, F4 Discovery, F12 Autopilots (alias F2).
 func RegisterSection(fkey int, f func() Section) {
 	for i, e := range sections {
 		if e.fkey == fkey {
@@ -84,7 +96,34 @@ func fkey(k string) int {
 	return n
 }
 
-// SectionTitles lists the F-key sections as "F2 autopilots", in key order.
+// secIndex is the section behind function key n (aliases included), -1 = none.
+func secIndex(secs []slot, n int) int {
+	for _, k := range []int{n, secAliases[n]} {
+		for i, s := range secs {
+			if s.fkey == k {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// aliasNote is " (or F2)" for a section with an alias.
+func aliasNote(fkey int) string {
+	var out []string
+	for a, k := range secAliases {
+		if k == fkey {
+			out = append(out, "F"+itoa(a))
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	sort.Strings(out)
+	return " (or " + strings.Join(out, ", ") + ")"
+}
+
+// SectionTitles lists the F-key sections as "F3 permissions", in key order.
 func SectionTitles() []string {
 	var out []string
 	for _, s := range buildSections(Env{}) {

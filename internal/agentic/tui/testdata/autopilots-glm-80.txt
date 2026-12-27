@@ -1,0 +1,30 @@
+ F12 Autopilots  esc: back to Status                              updated 0s ago
+────────────────────────────────────────────────────────────────────────────────
+1 Central  2 Claude  3 WrAPI  4 Local  5 Router  6 GLM
+GLM stopped
+  model zai/glm-4.7-flash  runs 1/1  queue 0
+Guards
+  today 3/100 requests, 0 errors, used 0%
+Workers (1)
+▸ T-0040     0 min  run 1  active  short text
+    zai · zai/glm-4.7-flash · router-glm
+    /home/user/.local/share/agentic/router-lane/out/T-0040
+Queue (0)
+Last results (1)
+  12-25 12:00  T-0039   done      older text  via zai/glm-4.7-flash → /out/1.md
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+F1 help F3 permissions F4 discovery F12 autopilots   1-9/tab autopilot   s stop…

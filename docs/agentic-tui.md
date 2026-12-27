@@ -10,10 +10,10 @@ agentic tui [--refresh 30s] [--tab autopilot]     # bare `agentic` on a terminal
 |---|---|
 | `tab` / `shift+tab`, `1`..`9` | switch tab |
 | `/` | filter the active tab (`enter` keeps, `esc` clears; switching tabs clears) |
-| `:` | command palette: tab names, section names (`autopilots`, `permissions`, `discovery`, or `f2`..), `goto N`, `refresh`, `help`, `quit` (`Tab` completes) |
+| `:` | command palette: tab names, section names (`autopilots`, `permissions`, `discovery`, or `f3`..), `goto N`, `refresh`, `help`, `quit` (`Tab` completes) |
 | `r` | refresh now (also automatic every `--refresh`) |
 | `?`, `F1` | help overlay (markdown via glamour): all keys, commands, sections, docs links, keys of the open tab or section |
-| `F2`..`F12` | open a section over the tabs (same key again or `esc`: back; `tab`/`1`..`9` also leave it) |
+| `F2`..`F12` | open a section over the tabs (same key again or `esc`: back; `tab`/`1`..`9` also leave it, except in `F12`, where they switch autopilots) |
 | `q`, `ctrl+c` | quit |
 
 ## Sections (F-keys)
@@ -24,11 +24,38 @@ F-keys work from any tab and from the help, palette and filter. The footer lists
 | Key | Section | Shows | Keys |
 |---|---|---|---|
 | `F1` | help | the help overlay | |
-| `F2` | Autopilots | Claude autopilot (state, mode, cap, budget plan with 5h/7d gauges, reset countdowns and tier, 24h review, workers, queue head), regulator (last `regulate` decision, u5/u7/level sparklines from the log), WrAPI lane (runs, queue, ratings table, last `errors.jsonl` entries), local lane and GPU gate, log tail. Without an autopilot: the claude provider's windows from the Report. | `p` pause/resume, `m` next mode, `+`/`-` worker cap, `g` regulate now, `↑`/`↓` select worker, `x` kill it (`y` confirms), `e` escalate its next run one effort up, `w` WrAPI lane on/off, `[`/`]` lane cap, `t` tick now |
 | `F3` | Permissions | `centrala perm show`: the current workspace's `settings.local.json` (live) and the base settings: dirs, allow/ask/deny, hooks, env keys (values masked), backup count, change-log tail | `u` undo the newest workspace change (`centrala perm undo`, `y` confirms; the base is read-only here), `/` filter |
 | `F4` | Discovery | harnesses (config detected, binary on PATH), `wrapi drivers --rank` (exclusions grouped), providers, local models (ollama installed/loaded), repos with sessions, open sessions | `r` re-scan, `/` filter |
+| `F12` (or `F2`) | Autopilots | one tab per autopilot, see below | see below |
 
-`F5`+ are free (roster, SZTAB board).
+`F5`..`F11` are free (roster, SZTAB board).
+
+### F12 Autopilots
+
+`1`..`9`, `tab`/`shift+tab` and `←`/`→` switch autopilots here (`esc` or `F12` goes back to the main tabs). Tab 1 **Central**
+is all of them: the Claude budget (5h/7d gauges, tier, 24h review), a table of the lanes, every running worker, verify
+and review, the regulator (last decision, u5/u7/level sparklines). Then one tab per lane: 2 Claude, 3 WrAPI, 4 Local (ollama), 5 Router
+(`router_lane`), 6 and up the `provider_lanes` of `autopilot.json` in order (GLM, Gemini, …). A lane the config leaves
+out keeps its tab, in grey. Without an autopilot: the claude provider's windows from the Report.
+
+A lane tab shows its state and why, guards (budget lines, caps, meter, GPU gate, fast failures), queue, last results, log
+(WrAPI also: driver ratings, last `errors.jsonl` entries), and per worker: model, effort, identity (`Skajnet` when the
+run's directory carries the identity pack), unit or agent id, elapsed time, and the full path of its worktrees
+(`worktrees` in `autopilot.json`, default `/tmp/ap/{ID}-*`) and workspace, wrapped and never cut.
+
+| Key | Action |
+|---|---|
+| `s` (Central: `p` Claude, `w` WrAPI) | stop / start the lane, `y` confirms; running workers finish |
+| `↑`/`↓`, `x` | select a worker, kill it (`y` confirms, every other key is a no). A Claude task stays claimed and may be resumed on the next tick; a WrAPI or local run ends as `killed` (no rating, no failure, no attempt used) and its task goes back to the queue. Router runs are one request inside the tick and can't be killed |
+| `+`/`-` (Central: Claude; `[`/`]` WrAPI) | cap of the lane (router lanes: config only) |
+| `m`, `e`, `g` | Claude: next mode, escalate the worker's next run one effort up, regulate now |
+| `t`, `/` | tick now; filter queue and results |
+
+### Provider colors
+
+One color per provider in every tab and section (`internal/agentic/tui/palette.go`): claude, wrapi, ollama (local), zai
+(GLM), google (Gemini), router, codex, openrouter, groq; others are silver. Override by name in the claude-budget config:
+`"colors": {"providers": {"zai": "#e0b84c"}}`.
 
 Tabs: Status (providers with 5h/7d gauges, tier and max agents, running agents = `doing` tasks with a runner other
 than `main`, with the last line of `logs/<runner>.md`), Sessions (table; `enter` opens the board: tasks, `GOALS.md`,
@@ -43,7 +70,8 @@ func init() { tui.RegisterSection(5, func() tui.Section { return &mySection{} })
 `tui.Section` is `Title`, `Keys`, `Update(msg, *state.Report)`, `View(*state.Report, w, h)` and `Refresh() time.Duration`.
 It gets `tui.RefreshMsg` when it opens, on `r` and every `Refresh()` while open; keys the core does not use reach it.
 `Configurable`, `Filterer` and `Addressed` (match the section title) work as for tabs. Registering a taken F-key
-replaces the section; titles must differ from tab titles.
+replaces the section; titles must differ from tab titles. `tui.RegisterSectionAlias(2, 12)` gives a section a second key;
+`Capturer` lets it take keys before the core does (its own tabs on `1`..`9`, every key while it asks a question).
 
 ## Adding a tab
 
@@ -57,5 +85,5 @@ placeholder (Profiles 30, Backups 40, ARMY 50) replaces it. Optional interfaces:
 Messages from background loads reach only the active tab, unless they implement `Addressed`.
 
 The TUI changes no config files except through `F3` `u` (restores the newest workspace settings backup, like
-`centrala perm undo`); the other files it writes are the ARMY ledger (`$XDG_DATA_HOME/agentic/ledger.json`), like `agentic army status`, and a workspace's `MISSION.md` when you press `d` on the Centrala tab, and the autopilot state files behind the keys of its tab and of `F2` (mode, caps, pause, escalation, lane switches,
+`centrala perm undo`); the other files it writes are the ARMY ledger (`$XDG_DATA_HOME/agentic/ledger.json`), like `agentic army status`, and a workspace's `MISSION.md` when you press `d` on the Centrala tab, and the autopilot state files behind the keys of its tab and of `F12` (mode, caps, pause, escalation, lane switches,
 regulator). Data loads in a `tea.Cmd`, so the UI never blocks on a slow provider.

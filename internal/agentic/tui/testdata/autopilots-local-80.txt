@@ -1,0 +1,30 @@
+ F12 Autopilots  esc: back to Status                              updated 0s ago
+────────────────────────────────────────────────────────────────────────────────
+1 Central  2 Claude  3 WrAPI  4 Local  5 Router  6 GLM
+Local hold    GPU gate closed: game:70
+  model qwen:q4  runs 1/1  queue 0
+Guards
+  GPU quiet gate  one run at a time
+  GPU gate: closed game:70 (live)
+Workers (1)
+▸ T-0030    60 min  run 1  paused  long chore
+    ollama · qwen:q4 · agent-1225-1400-bbbb
+    /home/user/.local/share/agentic/local-lane/out/T-0030/1-1
+Queue (0)
+Last results (0)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+F1 help F3 permissions F4 discovery F12 autopilots   1-9/tab autopilot   s stop…

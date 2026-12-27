@@ -149,7 +149,7 @@ func (s *discoverySection) View(r *state.Report, w, h int) string {
 			if hr.Detected {
 				found = st.Accent.Render("detected")
 			}
-			rows = append(rows, []string{hr.Name, found, orDash(hr.Bin), orDash(hr.Path)})
+			rows = append(rows, []string{providerStyle(st, hr.Name).Render(hr.Name), found, orDash(hr.Bin), orDash(hr.Path)})
 		}
 		head("Harnesses", len(rows))
 		b.WriteString(st.Table([]string{"HARNESS", "CONFIG", "BIN", "ON PATH"}, rows, nil))
@@ -217,7 +217,7 @@ func (s *discoverySection) View(r *state.Report, w, h int) string {
 			}
 		}
 		if contains(s.filter, p.Provider, p.Kind, p.State) {
-			prov = append(prov, []string{p.Provider, p.Kind, p.State, trunc(orDash(p.Summary), max(20, w-40))})
+			prov = append(prov, []string{providerStyle(st, p.Provider).Render(p.Provider), p.Kind, p.State, trunc(orDash(p.Summary), max(20, w-40))})
 		}
 	}
 	head("Providers", len(prov))

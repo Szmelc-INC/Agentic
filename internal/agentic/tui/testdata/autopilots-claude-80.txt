@@ -1,0 +1,30 @@
+ F12 Autopilots  esc: back to Status                              updated 0s ago
+────────────────────────────────────────────────────────────────────────────────
+1 Central  2 Claude  3 WrAPI  4 Local  5 Router  6 GLM
+ autopilot  on  mode AUTO → NORMAL (opus, high)  budget HIGH  workers 1/2
+  5h ██████░░░░░░░░░░░░░░░│░░  25%  reset in 1h30m · spawn stop 88%, hold 97%, …
+  7d ████████████░░░░░░░░░░░│  50%  reset in 80h · hold 98.5%, kill 99.3%
+  trickle on · last tick 15:00
+  24h: 0 ended · 0 done · 0 blocked · 0 fast failures · 0 HOLD · 0 KILL · 0 FAI…
+Regulator L2→L3 under
+  u5    ▁▃ 30%
+  u7    ▃▃ 42%
+  level ▃▅ 2 decisions
+Guards
+  5h spawn stop 88%, hold 97%, kill 99%  fast failures 0/2
+Workers (1)
+▸ T-0010    12 min  run 2  active  build the thing
+    claude · opus · high · ap-t-0010.service
+    /tmp/ap/T-0010-Repo
+    /home/user/.centrala/ws/20261225-1400-ap-t-0010
+    14:58 tests green
+Queue (2)
+  T-0011   P1      5  next claude task
+  T-0012   P1      5  another one
+Last results (1)
+  12-25 14:00  T-0009   done      older task  after 20 min
+Log
+  2026-12-25 14:48:00 spawn T-0010 model=opus effort=high
+
+
+F1 help F3 permissions F4 discovery F12 autopilots   1-9/tab autopilot   s stop…

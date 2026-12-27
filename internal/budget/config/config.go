@@ -35,6 +35,9 @@ type Colors struct {
 	Raised     string `json:"raised"`
 	Line       string `json:"line"`
 	Dim        string `json:"dim"`
+	// Providers overrides the text color of a provider in the dashboards
+	// (claude, wrapi, ollama, zai, google, router, …); built-ins: agentic/tui/palette.go.
+	Providers map[string]string `json:"providers,omitempty"`
 }
 
 // Plan holds the `plan` constants (see internal/budget/plan). Env BP_* and
