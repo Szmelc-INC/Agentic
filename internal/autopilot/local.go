@@ -382,13 +382,18 @@ func (e *Engine) localStart(ctx context.Context, rows []laneRun, t Task, attempt
 			title, body = strings.ReplaceAll(title, h, "~"), strings.ReplaceAll(body, h, "~")
 			onboard = strings.ReplaceAll(onboard, h, "~")
 		}
+		ws.Files = map[string]string{"progress.md": fmt.Sprintf("# %s — %s\n\nLocal lane, model %s, attempt %d, started %s.\n",
+			t.ID, t.Title, l.Model, attempt, now.Format(time.DateTime))}
+		onboardFile := ""
+		if onboard != "" { // a file, not brief text: the harness caps one message (wrapi agent: 8000 chars)
+			onboardFile = "ONBOARD.md"
+			ws.Files[onboardFile] = onboard + "\n"
+		}
 		brief, err = e.Cfg.Prompt("local", PromptData{ID: t.ID, Title: title, Body: body, Repo: repo != "",
-			Model: l.Model, Private: private(t), Onboard: onboard})
+			Model: l.Model, Private: private(t), Onboard: onboardFile})
 	}
 	run := ""
 	if err == nil {
-		ws.Files = map[string]string{"progress.md": fmt.Sprintf("# %s — %s\n\nLocal lane, model %s, attempt %d, started %s.\n",
-			t.ID, t.Title, l.Model, attempt, now.Format(time.DateTime))}
 		err = e.Local.Prepare(ctx, ws)
 	}
 	if err == nil {

@@ -295,7 +295,8 @@ at 1 and run nothing else on the GPU beside the lane.
     a tick. The WrAPI lane needs none of this (no gate; its runs time out within `timeout` and a refusing driver is
     switched at once); the router lane is synchronous.
 - **Onboarding**: the file `onboard` (default `~/.config/agentic/local/ONBOARD.md`: who the owner is, where things
-  are, how to work) goes on top of every run's brief, separated by `---`; home paths become `~` for runs with helpers.
+  are, how to work) is copied into every run dir as `ONBOARD.md` and the brief tells the agent to read it first (a file,
+  not brief text: `wrapi agent` caps one message at 8000 chars); home paths become `~` for runs with helpers.
   A missing file means no onboarding (the run still starts); `"onboard": ""` turns it off.
 - **Isolation** as on the WrAPI lane: a fresh dir under `out_dir`, or for a task with a `repo: PATH` line a fresh
   worktree on branch `local/<ID>-<attempt>` from `origin/main`; no `--net`; never a push, merge, tag or `done`.

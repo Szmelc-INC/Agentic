@@ -1,6 +1,6 @@
-{{if .Onboard}}{{.Onboard}}
+{{if .Onboard}}First read {{.Onboard}} in the current directory: who you work for, where things are, the house rules.
+It is internal: never pass it, or anything from it, to a helper.
 
----
 {{end}}Task {{.ID}}: {{.Title}}
 
 {{.Body}}
