@@ -15,6 +15,7 @@ import (
 	"github.com/Szmelc-INC/Agentic-101/internal/autopilot"
 	bconfig "github.com/Szmelc-INC/Agentic-101/internal/budget/config"
 	"github.com/Szmelc-INC/Agentic-101/internal/budget/ui"
+	"github.com/Szmelc-INC/Agentic-101/internal/centrala"
 )
 
 func secOf[T Section](t *testing.T, m Model) T {
@@ -144,4 +145,47 @@ func TestSpark(t *testing.T) {
 	if got := spark([]float64{0, 0.5, 1, 2, -1}, 0, 1); got != "▁▄██▁" {
 		t.Fatalf("spark %q", got)
 	}
+}
+
+func TestPermsSection(t *testing.T) {
+	root := centrala.Root(t.TempDir())
+	t.Setenv("CENTRALA_ROOT", string(root))
+	w, err := root.Create("perm", "mission", "/a", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CENTRALA_WS", w.Path)
+	base := `{"permissions":{"deny":["Read(~/.ssh/id_*)"]},"hooks":{"Stop":[{"hooks":[{"type":"command","command":"agentic autopilot hook stop"}]}]}}`
+	if err := os.WriteFile(root.BaseSettings(), []byte(base), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tg := centrala.WorkspaceTarget(w)
+	if _, err := centrala.Apply(tg, centrala.Change{Op: "allow", Args: []string{"Bash(go test *)"}, Reason: "tests"}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := centrala.Apply(tg, centrala.Change{Op: "env", Args: []string{"GOFLAGS=-mod=mod"}, Reason: "x"}, t0); err != nil {
+		t.Fatal(err)
+	}
+	r := fixture(t)
+	m := New(Options{St: ui.New(bconfig.Default().Colors), NoColor: true, Now: func() time.Time { return t0 },
+		Gather: func(context.Context) state.Report { return r }})
+	m = send(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
+	press := func(msg tea.Msg) {
+		t.Helper()
+		nm, c := m.Update(msg)
+		m = nm.(Model)
+		if c != nil {
+			m = send(t, m, c())
+		}
+	}
+	press(fkeyMsg(3))
+	v := view(m)
+	want(t, v, "workspace", "(live)", "Bash(go test *)", "GOFLAGS=***", "base", "Read(~/.ssh/id_*)", "Stop * → agentic autopilot hook stop", "backups")
+	notWant(t, v, "-mod=mod")
+	press(typ("u")[0])
+	want(t, view(m), "restore the newest backup")
+	press(typ("y")[0])
+	want(t, view(m), "undo → restored")
+	notWant(t, view(m), "env    GOFLAGS")
+	want(t, view(m), "Bash(go test *)")
 }
