@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -420,6 +421,8 @@ func New(cfg Config) *Engine {
 	return &Engine{
 		Wrapi: w,
 		Local: l,
+		// Always set (cheap): `autopilot router run` works with the lane off; ticks need router_lane.enabled.
+		Router: HTTPRouter{URL: cfg.Router.URL, Client: &http.Client{}},
 		Gate: func(ctx context.Context) gpugate.State {
 			return gpugate.Current(ctx, gate, gpugate.StateDir(), gpugate.DefaultProbe(), time.Now())
 		},

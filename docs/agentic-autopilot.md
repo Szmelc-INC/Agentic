@@ -286,6 +286,30 @@ at 1 and run nothing else on the GPU beside the lane.
    or leave it: public runs may use helpers). The queue order becomes the autopilot rank (prio, scores).
 5. `systemctl --user disable local-lane-interim.service`; the timer's next tick runs the lane.
 
+## Router lane
+
+Opt-in (`"router_lane": {"enabled": true}`): queue tasks (tag `autopilot` plus an exact lane tag,
+default `via-router`) run as one chat completion on a non-Claude provider through szmelc-router
+(`url`, default `http://127.0.0.1:8788/v1`; `model` `auto` or a model it lists). The router holds
+every key; the lane sends none. v1 is text only: the answer goes to `<out_dir>/<ID>/<epoch>.md`
+(default `~/.local/share/agentic/router-lane/out`) and the task log, then the task goes back to
+Claude tagged `verify` and `via-router-done`; a failed run leaves the lane at once (tag
+`via-router-failed`, no retries). Never private tasks, never a push. Runs are
+synchronous in the tick, at most `max` per tick, each under `timeout`.
+
+Guards before every run (the Claude budget hold does not apply: the lane is outside that budget):
+`agentic autopilot router stop`, and the usage
+meter from `GET /v1/usage` (the `provider` row, or the totals row for `auto`): status must be `ok`,
+today's requests below `max_daily` (0 = no own cap), the used fraction of every limit the router
+knows below `hold`; at `kill` the lane stops itself and notifies. `agentic autopilot router` prints
+the meter and the verdict; `agentic autopilot router run ID` runs one task now (also with the lane
+off; `--force` skips the guard).
+
+```json
+"router_lane": {"enabled": true, "url": "http://127.0.0.1:8788/v1", "model": "auto",
+  "max": 1, "tags": ["via-router"], "max_daily": 200, "hold": 0.9, "kill": 0.98}
+```
+
 ## Tests
 
 `go test ./internal/autopilot` runs every tick path against stand-ins for all external commands. The engine replaces a

@@ -42,7 +42,7 @@ func (s State) Init() error {
 	if s.Dry != nil {
 		return nil
 	}
-	for _, d := range []string{"runs", "wrapi", "local"} {
+	for _, d := range []string{"runs", "wrapi", "local", "router"} {
 		if err := os.MkdirAll(s.path(d), 0o755); err != nil {
 			return err
 		}

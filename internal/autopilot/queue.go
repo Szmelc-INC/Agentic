@@ -105,6 +105,11 @@ func (c Config) LaneQueue(tasks []Task, scores map[string]Score) []Item {
 
 // LocalQueue is the local lane's queue (see Local.takes), same order. Its
 // tasks wait while the GPU gate is closed: they never fall back to Claude.
+// RouterQueue is the router lane's queue.
+func (c Config) RouterQueue(tasks []Task, scores map[string]Score) []Item {
+	return c.rank(tasks, scores, false, LaneRouter)
+}
+
 func (c Config) LocalQueue(tasks []Task, scores map[string]Score) []Item {
 	return c.rank(tasks, scores, false, LaneLocal)
 }
@@ -122,6 +127,8 @@ func (c Config) LaneOf(t Task) string {
 	switch {
 	case c.Local.takes(t):
 		return LaneLocal
+	case c.Router.takes(t):
+		return LaneRouter
 	case c.Wrapi.takes(t):
 		return LaneWrapi
 	}

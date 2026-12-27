@@ -96,6 +96,7 @@ type Config struct {
 	Commands   Commands `json:"commands"`
 	Wrapi      Wrapi    `json:"wrapi_lane"`
 	Local      Local    `json:"local_lane"`
+	Router     Router   `json:"router_lane"`
 }
 
 // Local is the local lane: queue tasks with one of Tags run on a local model
@@ -191,6 +192,10 @@ func DefaultConfig() Config {
 			Max: 1, Attempts: 2, Assignee: "local",
 			OutDir:   filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "local-lane", "out"),
 			Worktree: filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "local-lane", "wt")},
+		// The router lane is opt-in too: "router_lane": {"enabled": true}.
+		Router: Router{Enabled: false, URL: "http://127.0.0.1:8788/v1", Model: "auto", Max: 1, Tags: []string{"via-router"},
+			Timeout: "5m", MaxTokens: 2000, Hold: 0.9, Kill: 0.98, Assignee: "router",
+			OutDir: filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "router-lane", "out")},
 	}
 }
 
@@ -210,6 +215,7 @@ func LoadConfig(path string) (Config, error) {
 	c.StateDir, c.PromptDir = expand(c.StateDir), expand(c.PromptDir)
 	c.Wrapi.OutDir, c.Wrapi.Worktree = expand(c.Wrapi.OutDir), expand(c.Wrapi.Worktree)
 	c.Local.OutDir, c.Local.Worktree, c.Local.Gate = expand(c.Local.OutDir), expand(c.Local.Worktree), expand(c.Local.Gate)
+	c.Router.OutDir = expand(c.Router.OutDir)
 	if err := c.env(os.Getenv); err != nil {
 		return c, err
 	}
@@ -272,6 +278,9 @@ func (c Config) check() error {
 		return err
 	}
 	if err := c.Local.check(); err != nil {
+		return err
+	}
+	if err := c.Router.check(); err != nil {
 		return err
 	}
 	if l.RatioUntil != "" {

@@ -21,6 +21,7 @@ type Engine struct {
 	Notify Notifier
 	Wrapi  WrapiAgents                         // the WrAPI lane; nil = off
 	Local  LocalAgents                         // the local lane; nil = off
+	Router RouterAPI                           // the router lane; nil = off
 	Gate   func(context.Context) gpugate.State // the GPU quiet gate; nil = closed
 	Env    func(string) string                 // AP_MODE and AP_MAX beat the state files
 }
@@ -262,7 +263,7 @@ func (e *Engine) Tick(ctx context.Context) error {
 	// The lanes first: the Claude budget below (plan, guard, ranker gate, drain) does not limit them.
 	var tasks []Task
 	listed := false
-	if wl := e.laneOn() && !e.St.Has("wrapi/stopped"); wl || e.localOn() {
+	if wl := e.laneOn() && !e.St.Has("wrapi/stopped"); wl || e.localOn() || e.routerOn() {
 		listed = true
 		if tasks, err = e.listTasks(ctx); err == nil {
 			if wl {
@@ -271,6 +272,10 @@ func (e *Engine) Tick(ctx context.Context) error {
 			}
 			if err == nil && e.localOn() {
 				e.localTick(ctx, tasks)
+				tasks, err = e.Tasks.List(ctx)
+			}
+			if err == nil && e.routerOn() {
+				e.routerTick(ctx, tasks)
 				tasks, err = e.Tasks.List(ctx)
 			}
 		}
