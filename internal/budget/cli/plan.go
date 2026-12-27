@@ -80,11 +80,17 @@ func planCmd(e *env) *cobra.Command {
 	return cmd
 }
 
-// burn is the end-of-window plan: when to start burning so nothing expires.
+// burn is the end-of-window plan: when to start burning so nothing expires. It
+// needs the real cost of a 5h window: k.Ratio may be a pace set on purpose
+// (BP_RATIO), so the measured ratio wins here.
 func burn(r plan.Result, now time.Time, k plan.Consts) plan.Burn {
 	st, _ := promo.Load(config.PromoPath())
 	end, note := st.Deadline(now, now.Add(time.Duration(r.H7*float64(time.Hour))))
-	b := plan.NewBurn(r, now, end, k.Ratio, k.Pause5, k.Stop7, false)
+	ratio := k.Ratio
+	if m, ok := events.LoadMeasured(config.RegimePath(), now, events.MeasuredAge); ok {
+		ratio = m.R
+	}
+	b := plan.NewBurn(r, now, end, ratio, k.Pause5, k.Stop7, false)
 	b.Note = note
 	return b
 }

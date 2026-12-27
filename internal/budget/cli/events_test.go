@@ -12,6 +12,7 @@ import (
 	"github.com/Szmelc-INC/Agentic/internal/budget/alert"
 	"github.com/Szmelc-INC/Agentic/internal/budget/config"
 	"github.com/Szmelc-INC/Agentic/internal/budget/events"
+	"github.com/Szmelc-INC/Agentic/internal/budget/plan"
 	"github.com/Szmelc-INC/Agentic/internal/budget/promo"
 	"github.com/Szmelc-INC/Agentic/internal/budget/snap"
 )
@@ -124,5 +125,23 @@ func TestWatchPromo(t *testing.T) {
 	page += " " // another address
 	if p := step(now.Add(13*time.Hour), time.Time{}); p.Factor != 2 {
 		t.Fatalf("running promo replaced: %+v", p)
+	}
+}
+
+// A pace set by hand (BP_RATIO) must not distort the burn window.
+func TestBurnUsesMeasuredRatio(t *testing.T) {
+	testEnv(t, "free", nil, nil)
+	now := time.Now()
+	r := plan.Result{U7: 0.05, H7: 160, M5: 300}
+	k := plan.Defaults()
+	k.Ratio = 0.05
+	if b := burn(r, now, k); b.Need != 17 { // nothing measured: (0.9-0.05)/0.05
+		t.Fatalf("fallback: %+v", b)
+	}
+	if err := events.SaveMeasured(config.RegimePath(), events.Measured{R: 0.125, Confirmed: true, Updated: now}); err != nil {
+		t.Fatal(err)
+	}
+	if b := burn(r, now, k); b.Need != 6.8 {
+		t.Fatalf("measured: %+v", b)
 	}
 }

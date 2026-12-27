@@ -59,8 +59,9 @@ func TestPace(t *testing.T) {
 // week simulates one 7d window under the regulator: every worker burns burn of
 // the 5h window per hour, a full 5h window costs truth of the 7d one, believed
 // is what the sensor reports (0 = auto pace off). freeAt is the hour of a free
-// 7d reset. It returns the unspent share and the highest u5.
-func week(t *testing.T, truth, believed float64, cap, freeAt int) (unspent, peak5 float64) {
+// 7d reset, promoEnd the hour a confirmed promo ends (0 = none). It returns the
+// unspent share, the highest u5, u7 at promoEnd and the highest cap an hour later.
+func week(t *testing.T, truth, believed float64, cap, freeAt, promoEnd int) (unspent, peak5, atEnd float64, capAfter int) {
 	t.Helper()
 	cfg := DefaultConfig()
 	cfg.Limits.RegMaxWorkers, cfg.Limits.Land5 = cap, 0.97
@@ -68,6 +69,10 @@ func week(t *testing.T, truth, believed float64, cap, freeAt int) (unspent, peak
 	var st RegState
 	var u5, u7 float64
 	was, level := false, 1
+	f := PaceFacts{Ratio: believed}
+	if promoEnd > 0 {
+		f.Promo.Current = &promo.Promo{Factor: 2, Until: paceNow.Add(time.Duration(promoEnd) * time.Hour), Confirmed: promo.ByOwner}
+	}
 	for m := 0; m < 7*24*60; m += step {
 		if m%300 == 0 {
 			u5 = 0
@@ -81,7 +86,7 @@ func week(t *testing.T, truth, believed float64, cap, freeAt int) (unspent, peak
 			c, ratio := cfg, cfg.ratioAt(now)
 			if believed > 0 {
 				var pc Pace
-				c, pc = cfg.pace(p, now, PaceFacts{Ratio: believed}, was)
+				c, pc = cfg.pace(p, now, f, was)
 				ratio, was = pc.Ratio, pc.Burn.Now
 			}
 			var d RegDecision
@@ -93,8 +98,13 @@ func week(t *testing.T, truth, believed float64, cap, freeAt int) (unspent, peak
 			u5, u7 = u5+d, u7+d*truth
 		}
 		peak5 = math.Max(peak5, u5)
+		if m <= promoEnd*60 {
+			atEnd = u7
+		} else if m > promoEnd*60+60 && m < 6*24*60 {
+			capAfter = max(capAfter, Ladder[level].Max)
+		}
 	}
-	return 1 - u7, peak5
+	return 1 - u7, peak5, atEnd, capAfter
 }
 
 // Auto pace against the frozen regulator on the same weeks, and the brake: a
@@ -112,8 +122,8 @@ func TestAutoPaceBeatsFrozen(t *testing.T) {
 		{"brake: ratio believed 4x too small", 0.125, 0.03, 1, 0, false},
 		{"brake: ratio believed 4x too large", 0.125, 0.5, 1, 0, false},
 	} {
-		frozen, _ := week(t, c.truth, 0, c.cap, c.freeAt)
-		auto, peak := week(t, c.truth, c.belief, c.cap, c.freeAt)
+		frozen, _, _, _ := week(t, c.truth, 0, c.cap, c.freeAt, 0)
+		auto, peak, _, _ := week(t, c.truth, c.belief, c.cap, c.freeAt, 0)
 		t.Logf("%-36s unspent: frozen %.0f%%, auto %.0f%%, peak u5 %.0f%%", c.name, frozen*100, auto*100, peak*100)
 		if c.better && auto > frozen-0.05 {
 			t.Errorf("%s: auto leaves %.2f, frozen %.2f", c.name, auto, frozen)
@@ -121,6 +131,18 @@ func TestAutoPaceBeatsFrozen(t *testing.T) {
 		if peak > 0.97 || auto < 0 {
 			t.Errorf("%s: limits broken, u5 %.2f, unspent %.2f", c.name, peak, auto)
 		}
+	}
+}
+
+// Holiday 2026: the promo ends 21 h into a fresh week. The speedrun moves work
+// before that end, then the pace is steady again and the week still ends spent.
+func TestPromoEndSpeedrun(t *testing.T) {
+	frozen, _, before, _ := week(t, 0.125, 0, 1, 0, 21)
+	auto, peak, atEnd, capAfter := week(t, 0.125, 0.125, 1, 0, 21)
+	t.Logf("spent before the promo ends: frozen %.0f%%, auto %.0f%%; unspent at the reset: %.0f%% / %.0f%%; peak u5 %.0f%%",
+		before*100, atEnd*100, frozen*100, auto*100, peak*100)
+	if atEnd < 2*before || capAfter > 1 || peak > 0.97 || auto > 0.05 {
+		t.Fatalf("spent %.2f (frozen %.2f), cap after %d, peak %.2f, unspent %.2f", atEnd, before, capAfter, peak, auto)
 	}
 }
 

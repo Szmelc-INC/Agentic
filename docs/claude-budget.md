@@ -128,7 +128,7 @@ BP_SPAWN5 BP_PAUSE5 BP_STOP7`; `BP_CACHE_S` for the probe cache) > config key
 
 | constant | default | meaning |
 |---|---|---|
-| `ratio` | 0.20 | share of 7d one full 5h window costs (full throttle burns 100% in 25 h) |
+| `ratio` | measured, else 0.20 | share of 7d one full 5h window costs (at 0.20 full throttle burns 100% in 25 h); a value set by flag, env or config wins, but the burn window always uses the measured one |
 | `duty` | 0.5 | share of the remaining hours with sessions running |
 | `nmax` | 8 | agent ceiling |
 | `b5` | 0.0043 | 5h burn per agent per minute (3 agents measured at about 1.3%/min) |
