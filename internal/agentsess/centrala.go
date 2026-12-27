@@ -1,7 +1,6 @@
 package agentsess
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -54,7 +53,7 @@ func foldCentrala(o Options, ss []Session) []Session {
 		} else {
 			s.Argv = []string{"centrala", "resume", w.Name}
 		}
-		s.Env = extraEnv(root.Env(cfg, w))
+		s.Env = launchEnv(root.Env(cfg, w))
 		out = append(out, s)
 	}
 	return out
@@ -76,12 +75,13 @@ func missionTitle(w centrala.Workspace) string {
 	return w.Slug()
 }
 
-// extraEnv keeps the entries of env that differ from this process's.
-func extraEnv(env []string) []string {
-	base := os.Environ()
+// launchEnv keeps the variables centrala sets for a launch, whatever the
+// caller's environment holds (a tmux window gets the server's, not ours).
+func launchEnv(env []string) []string {
 	var out []string
 	for _, kv := range env {
-		if !slices.Contains(base, kv) {
+		k, _, _ := strings.Cut(kv, "=")
+		if slices.Contains([]string{"CENTRALA_WS", "CENTRALA_ROOT", "CLAUDE_CODE_SHELL"}, k) {
 			out = append(out, kv)
 		}
 	}

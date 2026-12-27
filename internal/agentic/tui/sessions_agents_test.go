@@ -59,10 +59,20 @@ func TestAgentSessions(t *testing.T) {
 		t.Fatalf("a quiet session opens at once: %q", started)
 	}
 
-	// o runs it here (the TUI suspends): a command, no detach
+	// o runs it here (the TUI suspends): a command, no detach; through the core too
 	if _, cmd := s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'o'}}, &m.report); cmd == nil || len(started) != 2 {
 		t.Error("o must exec in place")
 	}
+	m = send(t, m, typ("o")...)
+	if len(started) != 2 || s.ag.flashE {
+		t.Errorf("o through the model: %q %q", started, s.ag.flash)
+	}
+	// R rescans (r stays the core's report refresh)
+	m = send(t, m, typ("R")...)
+	if !s.ag.loading {
+		t.Error("R must start a rescan")
+	}
+	m = send(t, m, agentsMsg{list: list})
 
 	// filter + autopilot kind
 	m = send(t, m, typ("tttttt")...) // codex → … → autopilot

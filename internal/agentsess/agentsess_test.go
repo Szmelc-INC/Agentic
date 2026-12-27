@@ -199,7 +199,7 @@ func TestDiscoverEveryHarness(t *testing.T) {
 	if worker.Kind != KindAutopilot || worker.Title != "worker T-0007" || !worker.Updated.Equal(t0.Add(-3*time.Hour)) {
 		t.Errorf("worker row: %+v", worker)
 	}
-	if !slices.Contains(worker.Env, "CENTRALA_WS="+worker.Cwd) {
+	if !slices.Contains(worker.Env, "CENTRALA_WS="+worker.Cwd) || !slices.Contains(worker.Env, "CENTRALA_ROOT="+filepath.Join(f.home, ".centrala")) {
 		t.Errorf("worker env %q", worker.Env)
 	}
 	if a := strings.Join(worker.Argv, " "); !strings.Contains(a, "--resume 44444444-dddd") && a != "centrala resume "+worker.ID {
@@ -237,8 +237,8 @@ func TestDiscoverHarnessFilterAndMissing(t *testing.T) {
 		t.Errorf("want 3 (1 lane run, 2 gemini), got %v", keys(ss))
 	}
 	ss, _ = Discover(Options{Home: f.home, Harnesses: []string{"autopilot"}})
-	if len(ss) != 1 || ss[0].Kind != KindAutopilot {
-		t.Errorf("kind filter: %v", keys(ss))
+	if len(ss) != 1 || ss[0].Kind != KindAutopilot || !ss[0].Updated.Equal(t0.Add(-3*time.Hour)) || !slices.Contains(ss[0].Argv, "44444444-dddd") && ss[0].Argv[0] != "centrala" {
+		t.Errorf("kind filter must still fold the workspace's Claude sessions: %+v", ss)
 	}
 	empty, err := Discover(Options{Home: t.TempDir()})
 	if err != nil || len(empty) != 0 {

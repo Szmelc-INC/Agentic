@@ -130,14 +130,15 @@ func (o Opener) Command(s Session) (*exec.Cmd, string, error) {
 	return c, mode, nil
 }
 
-// Detach starts c in its own session so it outlives the caller.
+// Detach starts c in its own session so it outlives the caller, without waiting.
 func Detach(c *exec.Cmd) error {
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	c.Stdin, c.Stdout, c.Stderr = nil, nil, nil
 	if err := c.Start(); err != nil {
 		return err
 	}
-	return c.Process.Release()
+	go func() { _ = c.Wait() }() // reap it (tmux new-window exits at once)
+	return nil
 }
 
 func (o Opener) template() (string, error) {

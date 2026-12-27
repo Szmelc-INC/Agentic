@@ -155,7 +155,8 @@ func Discover(o Options) ([]Session, error) {
 	var out []Session
 	var errs []error
 	for _, src := range sources {
-		if len(want) > 0 && !want[src.name] && !(src.name == Wrapi && want[Local]) {
+		if len(want) > 0 && !want[src.name] && !(src.name == Wrapi && want[Local]) &&
+			!(src.name == Claude && (want[KindCentrala] || want[KindAutopilot])) {
 			continue
 		}
 		ss, err := src.list(o)

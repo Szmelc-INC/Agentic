@@ -124,7 +124,7 @@ the kind after a slash). Discovery (`internal/agentsess`) reads only bounded par
 
 Keys: `enter` resumes the selected session in a **new window**: a tmux window inside tmux, else a new terminal
 window; `o` resumes it here (the TUI suspends); `t` steps the harness filter (all, claude, codex, gemini, zcode,
-wrapi, local, centrala, autopilot); `/` filters by words in harness, kind, id, title, cwd or status; `r` rescans
+wrapi, local, centrala, autopilot); `/` filters by words in harness, kind, id, title, cwd or status; `R` rescans
 (also on showing the tab after a minute). A session written to in the last 2 minutes (a WrAPI run: status
 `running`) shows `●`; `enter` on it first warns and opens a second window only on a second `enter`. Nothing
 running is ever stopped. A session whose directory is gone is a flash, not a launch.

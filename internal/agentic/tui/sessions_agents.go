@@ -14,7 +14,7 @@ import (
 
 // The Sessions tab opens on every agent's sessions (agentsess); `b` flips to
 // the .sessions/ boards of the project. Discovery runs in the background
-// when the tab becomes visible (again after agentsStale) or on `r`.
+// when the tab becomes visible (again after agentsStale) or on `R`.
 
 const agentsStale = time.Minute
 
@@ -88,7 +88,7 @@ func (s *sessionsScreen) agentsVisible() []agentsess.Session {
 }
 
 func (s *sessionsScreen) agentsKeys() []Key {
-	return []Key{{"enter", "resume (new window)"}, {"o", "resume here"}, {"t", "harness"}, {"r", "rescan"},
+	return []Key{{"enter", "resume (new window)"}, {"o", "resume here"}, {"t", "harness"}, {"R", "rescan"},
 		{"b", "boards"}, {"↑/↓ j/k", "select"}}
 }
 
@@ -130,7 +130,7 @@ func (s *sessionsScreen) agentsUpdate(msg tea.Msg) (Screen, tea.Cmd) {
 				}
 			}
 			a.cursor, a.confirm = 0, ""
-		case "r":
+		case "R": // r is the core's report refresh
 			if !a.loading {
 				return s, s.loadAgents()
 			}
