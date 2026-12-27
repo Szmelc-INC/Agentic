@@ -159,14 +159,18 @@ func TestAutopilotsConfirm(t *testing.T) {
 	m = send(t, m, typ("4s")...)
 	want(t, view(m), "stop Local?")
 	m = send(t, m, typ("n")...)
+	nm, cmd := m.Update(typ("+")[0]) // Local: one GPU, one run
+	if m = nm.(Model); cmd != nil || c.eng.LocalMax() != 1 {
+		t.Fatal("the local cap must stay at 1")
+	}
+	want(t, view(m), "one GPU")
 	m = send(t, m, typ("5s")...) // off lane: nothing to switch
 	want(t, view(m), "Router is off")
 	m = send(t, m, typ("6x")...)
 	want(t, view(m), "it ends by itself")
 	m = send(t, m, typ("+")...)
 	want(t, view(m), "autopilot.json")
-	nm, _ := m.Update(typ("s")[0])
-	m = nm.(Model)
+	m = send(t, m, typ("s")...)
 	want(t, view(m), "start GLM?")
 	if c.confirm == nil {
 		t.Fatal("start must ask too")

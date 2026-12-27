@@ -229,7 +229,7 @@ func LoadConfig(path string) (Config, error) {
 			return c, fmt.Errorf("%s: %w", path, err)
 		}
 	}
-	c.StateDir, c.PromptDir = expand(c.StateDir), expand(c.PromptDir)
+	c.StateDir, c.PromptDir, c.Worktrees = expand(c.StateDir), expand(c.PromptDir), expand(c.Worktrees)
 	c.Wrapi.OutDir, c.Wrapi.Worktree = expand(c.Wrapi.OutDir), expand(c.Wrapi.Worktree)
 	c.Local.OutDir, c.Local.Worktree, c.Local.Gate = expand(c.Local.OutDir), expand(c.Local.Worktree), expand(c.Local.Gate)
 	c.Local.Onboard = expand(c.Local.Onboard)

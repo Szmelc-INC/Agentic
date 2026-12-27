@@ -322,10 +322,15 @@ func (c *controlSection) key(k string) tea.Cmd {
 
 func (c *controlSection) kill(j autopilot.LaneJob) tea.Cmd {
 	eng := c.eng
-	then := "the task goes back to the lane's queue"
+	then := "the task goes back to the lane's queue and may restart on the next tick (s stops the lane)"
+	if autopilot.IsRole(j.Task) {
+		then = "this run is dropped, the next one comes on schedule"
+	}
 	switch j.Lane {
 	case autopilot.LaneKeyClaude:
-		then = "the pool may resume the task on its next tick"
+		if !autopilot.IsRole(j.Task) {
+			then = "the pool may resume the task on its next tick"
+		}
 	case autopilot.LaneKeyWrapi, autopilot.LaneKeyLocal:
 	default:
 		c.flash = "a router run is one request inside the tick: it ends by itself (s stops the lane)"
@@ -359,12 +364,20 @@ func (c *controlSection) setCap(key string, d int) tea.Cmd {
 		c.flash = "this lane's cap is in autopilot.json"
 		return nil
 	}
-	eng, n, name := c.eng, max(0, l.Max+d), l.Title
-	if key == autopilot.LaneKeyClaude {
-		name = "worker"
+	eng, name, now := c.eng, l.Title, c.eng.LaneMax // read when it runs: quick presses add up
+	switch key {
+	case autopilot.LaneKeyClaude:
+		name, now = "worker", eng.MaxWorkers
+	case autopilot.LaneKeyLocal:
+		now = eng.LocalMax
+		if d > 0 && now() >= 1 {
+			c.flash = "one GPU, one run: the local cap stays at 1"
+			return nil
+		}
 	}
 	word := map[bool]string{true: "raised", false: "lowered"}[d > 0]
 	return c.do(func(context.Context) (string, error) {
+		n := max(0, now()+d)
 		return fmt.Sprintf("%s cap %s to %d", name, word, n), eng.SetLaneCap(key, n)
 	})
 }

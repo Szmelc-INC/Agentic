@@ -437,8 +437,8 @@ func (e *Engine) SetLaneCap(key string, n int) error {
 }
 
 // KillRun stops one run for good. A Claude worker's task stays claimed and its next run resumes it (see
-// Ended); a WrAPI or local run ends as "killed": no rating, no failure count, and its task goes back to
-// the queue. run guards against a kill that lands on the task's next run.
+// Ended); a WrAPI or local run ends as "killed": no rating, no failure, no attempt used, and its task
+// goes back to the queue. run guards against a kill that lands on the task's next run.
 func (e *Engine) KillRun(ctx context.Context, key, task, run string) error {
 	switch key {
 	case LaneKeyClaude:
@@ -447,17 +447,18 @@ func (e *Engine) KillRun(ctx context.Context, key, task, run string) error {
 		if e.Wrapi == nil {
 			return errors.New("wrapi lane disabled")
 		}
-		return e.killLaneRun(ctx, key, run, e.Wrapi.Stop, e.owned)
+		return e.killLaneRun(ctx, key, run, e.Wrapi.Runs, e.Wrapi.Stop, e.owned)
 	case LaneKeyLocal:
 		if e.Local == nil {
 			return errors.New("local lane disabled")
 		}
-		return e.killLaneRun(ctx, key, run, e.Local.Stop, e.localOwned)
+		return e.killLaneRun(ctx, key, run, e.Local.Runs, e.Local.Stop, e.localOwned)
 	}
 	return fmt.Errorf("lane %q: a run is one request inside the tick, it can't be killed (stop the lane instead)", key)
 }
 
-func (e *Engine) killLaneRun(ctx context.Context, lane, run string, stop func(context.Context, string) error, owned func(Task) bool) error {
+func (e *Engine) killLaneRun(ctx context.Context, lane, run string, list func(context.Context) ([]WrapiRun, error),
+	stop func(context.Context, string) error, owned func(Task) bool) error {
 	release, _, err := e.St.lock(lane+"/lock", true) // the tick books runs under it
 	if err != nil {
 		return err
@@ -469,7 +470,13 @@ func (e *Engine) killLaneRun(ctx context.Context, lane, run string, stop func(co
 		return fmt.Errorf("%s is not running any more", run)
 	}
 	r := rows[i]
-	if r.Status == "active" { // a paused run is stopped already; only its row would resume it
+	// The harness knows better than the row: an active run may have finished, a paused one may run again.
+	runs, _ := harnessRuns(ctx, rows, list)
+	switch x := runs[run]; x.Status {
+	case "done":
+		return fmt.Errorf("%s has finished already: the lane books the result on its next tick (a stopped lane: once started)", run)
+	case "stopped", "failed", "interrupted": // nothing runs, only the row would retry or resume it
+	default: // running, queued, or unknown
 		if err := stop(ctx, run); err != nil {
 			return err
 		}

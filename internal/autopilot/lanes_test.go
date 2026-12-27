@@ -109,54 +109,80 @@ func TestLookLanesRouter(t *testing.T) {
 	}
 }
 
-// A killed WrAPI run is nobody's failure: no retry, no rating, no count.
+// A killed WrAPI run is nobody's failure: no rating, no count, and the requeued task keeps its attempt.
 func TestKillWrapiRun(t *testing.T) {
 	ctx := context.Background()
 	e, _, rt, w := laneEngine(t, plan.Result{}, Task{ID: "T-0002", Kind: "task", Status: "doing", Assignee: "wrapi", Tags: []string{"autopilot", "research"}})
-	seedRun(t, e, laneRun{Task: "T-0002", Run: "r1", Driver: "chatgpt", Attempt: 1, Started: e.St.Now().Unix() - 30, Status: "active", Dir: "/x"})
-	w.runs = []WrapiRun{{ID: "r1", Driver: "chatgpt", Status: "stopped"}}
+	now := e.St.Now().Unix()
+	seedRun(t, e, laneRun{Task: "T-0002", Run: "r0", Driver: "ecosia", Attempt: 1, Started: now - 900, Status: "failed"},
+		laneRun{Task: "T-0002", Run: "r1", Driver: "chatgpt", Attempt: 2, Started: now - 30, Status: "active", Dir: "/x"})
+	w.runs = []WrapiRun{{ID: "r1", Driver: "chatgpt", Status: "running"}}
 	if err := e.KillRun(ctx, LaneKeyWrapi, "T-0002", "r1"); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(w.stopped, []string{"r1"}) || e.laneRuns()[0].Status != "killed" {
+	if !slices.Equal(w.stopped, []string{"r1"}) || e.laneRuns()[1].Status != "killed" {
 		t.Fatalf("stopped %v rows %+v", w.stopped, e.laneRuns())
 	}
 	if len(rt.sets) != 1 || !strings.HasPrefix(rt.sets[0], "T-0002 status=todo assignee= | wrapi r1 killed by") {
 		t.Fatalf("sets %v", rt.sets)
 	}
-	rt.tasks[0].Status, rt.tasks[0].Assignee = "blocked", ""
-	e.laneTick(ctx, rt.tasks)
-	if len(w.starts) != 0 || len(e.Ratings()) != 0 || e.St.Int("wrapi/fastfail", 0) != 0 {
-		t.Fatalf("the tick booked a kill as a failure: starts %v ratings %v", w.starts, e.Ratings())
-	}
 	if e.KillRun(ctx, LaneKeyWrapi, "T-0002", "r1") == nil {
 		t.Fatal("a second kill must say the run is gone")
 	}
+	w.runs[0].Status = "stopped"
+	rt.tasks[0].Status, rt.tasks[0].Assignee = "todo", ""
+	e.laneTick(ctx, rt.tasks)
+	rows := e.laneRuns()
+	if len(w.starts) != 1 || len(rows) != 3 || rows[2].Attempt != 2 {
+		t.Fatalf("want one new start as attempt 2: starts %v rows %+v", w.starts, rows)
+	}
+	if len(e.ratings()) != 0 || e.St.Int("wrapi/fastfail", 0) != 0 {
+		t.Fatalf("the kill was booked as a failure: %v", e.ratings())
+	}
 }
 
-// A killed local run stays dead when the gate opens, active or paused.
+// A run that finished but is not booked yet (stopped lane) keeps its result.
+func TestKillFinishedRun(t *testing.T) {
+	ctx := context.Background()
+	e, _, rt, w := laneEngine(t, plan.Result{}, Task{ID: "T-0002", Kind: "task", Status: "doing", Assignee: "wrapi"})
+	seedRun(t, e, laneRun{Task: "T-0002", Run: "r1", Driver: "chatgpt", Attempt: 1, Started: 1, Status: "active", Dir: "/x"})
+	w.runs = []WrapiRun{{ID: "r1", Status: "done"}}
+	err := e.KillRun(ctx, LaneKeyWrapi, "T-0002", "r1")
+	if err == nil || !strings.Contains(err.Error(), "finished already") {
+		t.Fatalf("err %v", err)
+	}
+	if len(w.stopped) != 0 || len(rt.sets) != 0 || e.laneRuns()[0].Status != "active" {
+		t.Fatalf("finished work was dropped: %v %v %+v", w.stopped, rt.sets, e.laneRuns())
+	}
+}
+
+// A killed local run stays dead when the gate opens; a paused row whose run was resumed outside the lane is stopped too.
 func TestKillLocalRun(t *testing.T) {
-	for _, status := range []string{"active", "paused"} {
-		ctx := context.Background()
+	for _, tc := range []struct {
+		row, harness string
+		stops        int
+	}{{"active", "running", 1}, {"paused", "stopped", 0}, {"paused", "running", 1}} {
+		ctx, name := context.Background(), tc.row+"/"+tc.harness
 		e, _, rt, l, g := localEngine(t, plan.Result{}, Task{ID: "T-0005", Kind: "task", Status: "doing", Assignee: "local", Tags: []string{"autopilot", "via-local"}})
-		l.live, l.runs = true, []WrapiRun{{ID: "r1", Status: map[string]string{"active": "running", "paused": "stopped"}[status]}}
-		if err := e.saveRunsAt("local", []laneRun{{Task: "T-0005", Run: "r1", Attempt: 1, Started: e.St.Now().Unix() - 600, Status: status, Dir: t.TempDir()}}); err != nil {
+		l.live, l.runs = true, []WrapiRun{{ID: "r1", Status: tc.harness}}
+		if err := e.saveRunsAt("local", []laneRun{{Task: "T-0005", Run: "r1", Attempt: 1, Started: e.St.Now().Unix() - 600, Status: tc.row, Dir: t.TempDir()}}); err != nil {
 			t.Fatal(err)
 		}
 		if err := e.KillRun(ctx, LaneKeyLocal, "T-0005", "r1"); err != nil {
-			t.Fatal(err)
+			t.Fatal(name, err)
 		}
-		if n := len(l.stops); n != map[string]int{"active": 1, "paused": 0}[status] {
-			t.Fatalf("%s: %d stops", status, n)
-		}
-		if len(rt.sets) != 1 || !strings.Contains(rt.sets[0], "status=todo assignee=") {
-			t.Fatalf("%s: sets %v", status, rt.sets)
+		if len(l.stops) != tc.stops || len(rt.sets) != 1 || !strings.Contains(rt.sets[0], "status=todo assignee=") {
+			t.Fatalf("%s: stops %v sets %v", name, l.stops, rt.sets)
 		}
 		g.open = true
-		rt.tasks[0].Status = "blocked"
+		rt.tasks[0].Status, rt.tasks[0].Assignee = "todo", ""
 		e.localTick(ctx, rt.tasks)
-		if len(l.resumes) != 0 || e.runsAt("local")[0].Status != "killed" {
-			t.Fatalf("%s: came back: resumes %v rows %+v", status, l.resumes, e.runsAt("local"))
+		rows := e.runsAt("local")
+		if len(l.resumes) != 0 || rows[0].Status != "killed" {
+			t.Fatalf("%s: came back: resumes %v rows %+v", name, l.resumes, rows)
+		}
+		if len(l.starts) != 1 || len(rows) != 2 || rows[1].Attempt != 1 || e.St.Int("local/fastfail", 0) != 0 {
+			t.Fatalf("%s: want one new start as attempt 1: %+v", name, rows)
 		}
 	}
 }

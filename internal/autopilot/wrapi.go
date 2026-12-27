@@ -163,11 +163,12 @@ func activeRun(rows []laneRun, id string) bool {
 	return slices.ContainsFunc(rows, func(r laneRun) bool { return r.Task == id && r.Status == "active" })
 }
 
-// cycle is the rows of the task's current lane cycle (after its last done or handed run).
+// cycle is the rows of the task's current lane cycle (after its last done or handed run); a run a
+// human killed is no attempt.
 func cycle(rows []laneRun, id string) []laneRun {
 	var out []laneRun
 	for _, r := range rows {
-		if r.Task != id {
+		if r.Task != id || r.Status == "killed" {
 			continue
 		}
 		if r.Status == "done" || r.Status == "handed" {

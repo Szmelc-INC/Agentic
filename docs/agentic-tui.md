@@ -46,7 +46,7 @@ run's directory carries the identity pack), unit or agent id, elapsed time, and 
 | Key | Action |
 |---|---|
 | `s` (Central: `p` Claude, `w` WrAPI) | stop / start the lane, `y` confirms; running workers finish |
-| `↑`/`↓`, `x` | select a worker, kill it (`y` confirms, every other key is a no). A Claude task stays claimed and may be resumed on the next tick; a WrAPI or local run ends as `killed` (no rating, no failure count) and its task goes back to the queue. Router runs are one request inside the tick and can't be killed |
+| `↑`/`↓`, `x` | select a worker, kill it (`y` confirms, every other key is a no). A Claude task stays claimed and may be resumed on the next tick; a WrAPI or local run ends as `killed` (no rating, no failure, no attempt used) and its task goes back to the queue. Router runs are one request inside the tick and can't be killed |
 | `+`/`-` (Central: Claude; `[`/`]` WrAPI) | cap of the lane (router lanes: config only) |
 | `m`, `e`, `g` | Claude: next mode, escalate the worker's next run one effort up, regulate now |
 | `t`, `/` | tick now; filter queue and results |

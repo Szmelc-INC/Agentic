@@ -230,6 +230,11 @@ lane tags and the review role are newer decisions.
 `$XDG_STATE_HOME/agentic/autopilot` (`state_dir`), one small text file per fact, described in
 [state.go](../internal/autopilot/state.go). `autopilot.log` has every decision.
 
+Every lane as one uniform record (state, guards, runs with model and full worktree path, queue, last results) comes from
+[lanes.go](../internal/autopilot/lanes.go), which `agentic tui` `F12` draws ([docs](agentic-tui.md#f12-autopilots)). A Claude worker's
+worktrees are found by the config glob `worktrees` (default `/tmp/ap/{ID}-*`, `{ID}` = task id; git worktrees only):
+change it together with the path in your `worker.md` prompt.
+
 ## GPU gate
 
 Local models share the owner's desk: the GPU is loud under load. `agentic gpu-gate` is the hard rule every GPU user
