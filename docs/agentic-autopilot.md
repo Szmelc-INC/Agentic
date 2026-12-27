@@ -345,6 +345,27 @@ off; `--force` skips the guard).
   "max": 1, "tags": ["via-router"], "max_daily": 200, "hold": 0.9, "kill": 0.98}
 ```
 
+### Provider lanes
+
+`"provider_lanes"` adds more lanes of the same kind, each pinned to one router provider (T-0213):
+GLM = `zai`, Gemini = `google`, `wrapi`, `ollama_cloud`, … Each lane has its own `name` (lowercase
+slug), `provider` (its meter row, required), tags (default `autopilot-<name>`), assignee (default
+`router-<name>`), guard and state files (`router/<name>.stopped`, `router/<name>.last`). `model`
+defaults to the provider name (the router's pinned alias); every other empty field inherits
+`router_lane`'s (`url`, `timeout`, `out_dir`, `max`, `max_tokens`, `hold`, `kill`). A tag routes to
+one lane only (the config check refuses a shared tag). The router holds and rotates the keys (per
+429); no lane ever sees one. Lanes run in config order after `router_lane`, each up to its own `max`.
+
+```json
+"provider_lanes": [
+  {"name": "glm", "provider": "zai", "enabled": true, "max_daily": 100},
+  {"name": "gemini", "provider": "google", "enabled": true, "max_daily": 100}
+]
+```
+
+`agentic autopilot router lanes` lists every lane with its verdict; `--lane NAME` picks one for
+`usage`, `run`, `stop` and `start` (`agentic autopilot router --lane glm run T-0042`).
+
 ## Tests
 
 `go test ./internal/autopilot` runs every tick path against stand-ins for all external commands. The engine replaces a
