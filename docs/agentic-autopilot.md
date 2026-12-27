@@ -78,6 +78,9 @@ It is not a sandbox: what a worker may do is decided by the permission settings 
    queue or budget), restarts at `1×NORMAL` on its first run and in every new 5h window (recognised by its
    reset time, not by a drop in usage) and freezes after two direction reversals in one
    window. A budget reading that is not live keeps the level. A manual `max`/`mode` lasts until its next run.
+   `limits.reg_max_workers` (0 = whole ladder) cuts the ladder at the last level with at most that many workers,
+   e.g. `1` = steady pace with one Claude worker (`0×NORMAL → 1×NORMAL → 1×HIGH`) that leans on the WrAPI and local
+   lanes; set `land5` near `hold5` so that worker lands the 5h window close to full just before its reset.
 9. **Daily review** (every `limits.review_every_s`, 24 h; 0 = off): one `review` worker, in its own slot, audits the
    last day (tasks, autopilot log, PRs, session logs), re-checks claimed outcomes, reopens or fixes what is missing,
    updates the 7-day goals and adds the next tasks to the queue. With `review` in `wrapi_lane.roles` (default) it runs
