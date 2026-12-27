@@ -128,7 +128,7 @@ Two workers in a row that fail within 5 minutes stop the autopilot and send a no
 | `score ID V I C R [why]` | used by the ranker |
 | `escalate ID EFFORT [why]` | used by a worker: the next run of this task uses another effort |
 | `wait ID UNIT` | used by a worker: park the task until a long job (a systemd unit) has ended |
-| `wrapi [status]`, `wrapi ratings`, `wrapi errors [-n N] [--driver D]` | the WrAPI lane: runs, queue, driver ratings, error journal |
+| `wrapi [status]`, `wrapi ratings`, `wrapi errors [-n N] [--driver D]`, `wrapi calibrate [--apply] [--reset]` | the WrAPI lane: runs, queue, driver ratings, error journal, [calibration](#calibration) |
 | `wrapi rate DRIVER METRIC SCORE [why]` | used by a verifying worker: rate a driver (−10..10) |
 | `wrapi clean ID`, `wrapi stop\|start`, `wrapi max [N]` | remove a reviewed task's lane dirs; pause/resume the lane; lane cap |
 | `local [status]`, `local sync`, `local clean ID`, `local stop\|start`, `local max [N]` | the local lane: gate, runs, queue; follow the gate now; dirs; spawning; cap |
@@ -222,6 +222,50 @@ lists are skipped by the lane and refused by `wrapi rate`. **Error journal** (`w
 `error|timeout|timed out|refused|failed|not submitted|rate.?limit|captcha`, with the log lines before and after it up to
 the neighbouring errors (40 at most each), for calibration. `ts` is the time of the error itself (from `wrapi agent log
 --json`; without it, the stamp of the step), `command` the action that failed.
+
+### Calibration
+
+Each lane tick ([calibrate.go](../internal/autopilot/calibrate.go), T-0234) reads the journal entries after its cursor
+(`wrapi/calib.pos`; read again from the start when the file shrinks) and the ended runs of `wrapi/runtimes.tsv`
+(time, driver, status, seconds, seconds waited for an unreachable `wrapi serve`). Journal lines are first sorted into
+classes; only two of them steer anything:
+
+| Class | Matches | Effect |
+|---|---|---|
+| `site` | not submitted, `moving to another site: X`, rate limit, 429, captcha, logged out | the site's penalty +1 (half-life 6 h); `pickDriver` subtracts `min(10, 2×penalty)` from its key. Runs that did not fail also book it as an error in `counts.tsv` (→ ρ of the ratings); a failed run is booked once by the lane already |
+| `infra` | `127.0.0.1`, `dial tcp`, connection refused | never a site's fault. ≥ 3 in an hour: alarm (log + notification, at most hourly) |
+| `run` | run timed out, interrupted, vanished | report only |
+| `tool` | `FAILED: exit code N`, missing files | the agent's own commands: report only, nothing about the driver |
+| `noise` | a stamped action line (`run … timeout 100 …`) | ignored |
+
+Two knobs set `--timeout` and `--patience` of new runs (`wrapi/timeout`, `wrapi/patience`; missing = config;
+`--reset` drops them). Their loop card ([feedback loops](agentic-loops.md)):
+
+| Field | Timeout | Patience |
+|---|---|---|
+| Setpoint / metric | 1.5 × p90 of done run times | 1.5 × p90 of the serve wait per run |
+| Guard | ≥ 20 % of the runs ended unfinished at ≥ 90 % of the timeout → target ×1.5 | a run that failed after waiting ≥ 90 % of the patience → target ×1.5 |
+| Sensor | `runtimes.tsv`, the newest 50 runs that ended after the last change | same |
+| Actuator | 30m … 2h, whole minutes | config value … 30m (never below the config) |
+| Error | ln(target / value) | same |
+| Gain | 0.5, band ±ln 1.15 (≈ ±15 %) | same |
+| Cadence | a step only after 5 runs ended since the last change (D = 0) | same |
+| Stop / alarm | continuous: 3 reversals in a row or a knob at its bound → `ALARM` record, the value holds; `loops-off` freezes; undo `--reset` | same |
+
+Every step that measured something is one record in `loops.jsonl` (`L1-wrapi-timeout`, `L1-wrapi-patience`; a held
+knob with an unchanged reading is not repeated). `autopilot wrapi calibrate` reports the patterns of the whole journal:
+classes, site errors per site, hour of day, step of the error, the most common tool failures, the knobs and penalties.
+
+**Findings on the first journal (108 entries, 2026-12-26 17:37–23:46, all runs on `pool`)**: tool 97, infra 4,
+site 3, noise 3, other 1. The journal does not yet say anything about timeouts: none of the 14 lane runs failed, and
+`runs.tsv` had no end times (hence `runtimes.tsv`). The `exit code 124` lines are the agent's own `timeout 100 …`,
+not a run timeout. Site errors: mercury 2, ecosia 1 (prompt not submitted, moved on inside the pool), the rest of
+the pool runs name no site. One `wrapi serve` outage (23:34–23:38, `127.0.0.1:8787` refused, waits 30 s–1 min) hit
+two runs at once: an infra event, not a driver's fault. 90 % of the journal are tool failures of the agent itself
+(`exit code N` 62, `statat RESULTS.md FROM-N-N` 16, input over the part limit 4, empty grep pattern 4): WrAPI agent
+tool UX, not calibration. Hours and steps (5 … 226, median 123) are too few to model: one evening of data, and the
+stamps of tool failures are the stamp of their step. From now on runs are on concrete drivers, so every site error is
+attributable and the knobs start moving after 5 ended runs.
 
 This replaces the bash tracer `wrapi-army` (branch `army-orchestrator`, `army/SPEC.md`); the semantics are SPEC's, the
 lane tags and the review role are newer decisions.
