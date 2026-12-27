@@ -22,15 +22,21 @@ func TestAutopilotHookExitCode(t *testing.T) {
 	if err := os.MkdirAll(st, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	var out bytes.Buffer
 	hook := func(cmd string) (int, string) {
-		var out, errw bytes.Buffer
+		var errw bytes.Buffer
+		out.Reset()
 		root := NewRoot(&out, &errw)
 		root.SetIn(strings.NewReader(`{"tool_name":"Bash","tool_input":{"command":"` + cmd + `"}}`))
 		root.SetArgs([]string{"autopilot", "hook", "pre"})
 		return ExitCode(root.Execute(), &errw), errw.String()
 	}
-	if code, msg := hook("make"); code != 0 {
-		t.Fatalf("no hold: %d %s", code, msg)
+	if code, msg := hook("make"); code != 0 || out.Len() != 0 {
+		t.Fatalf("no hold: %d %s %s", code, msg, out.String())
+	}
+	if code, _ := hook("szmelc install X"); code != 0 || !strings.Contains(out.String(),
+		`"permissionDecision":"deny","permissionDecisionReason":"ESCALATION GUARD: `) {
+		t.Fatalf("escalation: %d %s", code, out.String()) // deny JSON on stdout, exit 0
 	}
 	if err := os.WriteFile(filepath.Join(st, "hold"), nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -42,8 +48,10 @@ func TestAutopilotHookExitCode(t *testing.T) {
 		t.Fatalf("checkpoint refused: %d", code)
 	}
 	t.Setenv("SZ_AUTOPILOT", "")
-	if code, _ := hook("make"); code != 0 {
-		t.Fatalf("refused outside a worker: %d", code)
+	for _, c := range []string{"make", "sudo ls"} {
+		if code, _ := hook(c); code != 0 || out.Len() != 0 {
+			t.Fatalf("%s refused outside a worker: %d %s", c, code, out.String())
+		}
 	}
 }
 

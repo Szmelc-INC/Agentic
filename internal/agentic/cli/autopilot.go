@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -434,8 +435,10 @@ func apHook(e *Env) *cobra.Command {
 	return &cobra.Command{
 		Use:   "hook pre|EVENT",
 		Short: "Claude Code hook of a worker (does nothing outside the autopilot)",
-		Long: "`hook pre` is the PreToolUse hook: during a budget hold it refuses everything but checkpoint\n" +
-			"commands (exit code 2). Any other event, e.g. `hook stop`, is logged and runs a tick.\n" +
+		Long: "`hook pre` is the PreToolUse hook: it denies Bash commands that would gain root (sudo, pkexec,\n" +
+			"pacman -S, szmelc install without --dry-run, systemctl without --user, …) with a deny decision\n" +
+			"on stdout, and during a budget hold refuses everything but checkpoint commands (exit code 2).\n" +
+			"Any other event, e.g. `hook stop`, is logged and runs a tick.\n" +
 			"Workers are recognized by $" + workerEnv + ".",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, a []string) error {
@@ -450,8 +453,13 @@ func apHook(e *Env) *cobra.Command {
 			if a[0] != "pre" {
 				return ap.HookEvent(cmd.Context(), worker, a[0])
 			}
-			if no := ap.HookPre(worker, cmd.InOrStdin()); no != "" {
-				fmt.Fprintln(e.Err, no)
+			deny, hold := ap.HookPre(worker, cmd.InOrStdin())
+			if deny != "" {
+				return json.NewEncoder(e.Out).Encode(map[string]any{"hookSpecificOutput": map[string]string{
+					"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": deny}})
+			}
+			if hold != "" {
+				fmt.Fprintln(e.Err, hold)
 				return ExitError{Code: 2} // the only code that blocks a tool call
 			}
 			return nil
