@@ -16,6 +16,7 @@ import (
 	bconfig "github.com/Szmelc-INC/Agentic-101/internal/budget/config"
 	"github.com/Szmelc-INC/Agentic-101/internal/budget/ui"
 	"github.com/Szmelc-INC/Agentic-101/internal/centrala"
+	"github.com/Szmelc-INC/Agentic-101/internal/provider"
 )
 
 func secOf[T Section](t *testing.T, m Model) T {
@@ -55,7 +56,7 @@ func TestFKeyFromAnyTab(t *testing.T) {
 	eng, _ := fakeEngine(t)
 	secOf[*controlSection](t, m).open = func() (*autopilot.Engine, error) { return eng, nil }
 	m = send(t, m, reportMsg{r}, tea.WindowSizeMsg{Width: 120, Height: 30})
-	want(t, view(m), "F1 help", "F2 autopilots")
+	want(t, view(m), "F1 help", "F2 autopilots", "F3 permissions", "F4 discovery")
 	m = send(t, m, typ("3")...)
 	if fkeyMsg(2).(tea.KeyMsg).String() != "f2" {
 		t.Fatalf("key %q", fkeyMsg(2).(tea.KeyMsg).String())
@@ -188,4 +189,32 @@ func TestPermsSection(t *testing.T) {
 	want(t, view(m), "undo → restored")
 	notWant(t, view(m), "env    GOFLAGS")
 	want(t, view(m), "Bash(go test *)")
+}
+
+func TestDiscoverySection(t *testing.T) {
+	r := fixture(t)
+	r.Providers = append(r.Providers, provider.Status{Provider: "ollama", Kind: provider.KindLocal, State: provider.StateOK,
+		Summary: "2 models installed, 1 loaded", Extra: map[string]any{"installed": []string{"qwen3:8b", "gemma:2b"}, "loaded": []string{"qwen3:8b"}}})
+	m := New(Options{St: ui.New(bconfig.Default().Colors), NoColor: true, Now: func() time.Time { return t0 },
+		Gather: func(context.Context) state.Report { return r }})
+	d := secOf[*discoverySection](t, m)
+	d.harnesses = func() ([]foundHarness, error) {
+		return []foundHarness{{Name: "claude-code", Bin: "claude", Path: "/usr/bin/claude", Detected: true}, {Name: "codex", Bin: "codex"}}, nil
+	}
+	d.drivers = func(context.Context) ([]autopilot.WrapiDriver, error) {
+		return []autopilot.WrapiDriver{{Site: "google", Score: 0.91}, {Site: "chatgpt", Score: 0.5, Cooldown: 30}, {Site: "lumo", Excluded: "login"}}, nil
+	}
+	m = send(t, m, reportMsg{r}, tea.WindowSizeMsg{Width: 120, Height: 50})
+	nm, c := m.Update(fkeyMsg(4))
+	m = send(t, nm.(Model), c())
+	want(t, view(m), "Harnesses (2)", "claude-code", "detected", "/usr/bin/claude", "WrAPI drivers (--rank) (3)", "1. google",
+		"cooldown 30s", "excluded: login", "Providers (3)", "gemini", "Local models (2)", "qwen3:8b (loaded)", "gemma:2b",
+		"Repos with sessions (1)", "Open sessions (1)", "20261225-1445-orchestrate")
+	notWant(t, view(m), "20261224-0900-refactor  ") // done sessions are not listed as open
+	m = send(t, m, typ("/qwen")...)
+	want(t, view(m), "Local models (1)")
+	notWant(t, view(m), "gemma:2b")
+	if n := strings.Count(m.View(), "\n") + 1; n > 50 {
+		t.Fatalf("%d lines", n)
+	}
 }
