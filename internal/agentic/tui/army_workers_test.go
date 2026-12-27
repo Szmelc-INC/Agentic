@@ -29,7 +29,7 @@ models = ["m1"]
 unit = "requests"
 per = "day"
 value = 10
-src = "D"
+src = "DOC"
 `
 
 // armyFiles points the army tool at its own roster overlay and a ledger with
