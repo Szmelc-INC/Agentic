@@ -68,6 +68,22 @@ func (d RegDecision) String() string {
 
 func levelName(i int) string { return fmt.Sprintf("%d×%s", Ladder[i].Max, Ladder[i].Mode) }
 
+// top is the highest ladder level the regulator may use: the last one whose worker
+// count fits limits.reg_max_workers (0 = the whole ladder).
+func (c Config) top() int {
+	n := c.Limits.RegMaxWorkers
+	if n <= 0 {
+		return len(Ladder) - 1
+	}
+	t := 0
+	for i, l := range Ladder {
+		if l.Max <= n {
+			t = i
+		}
+	}
+	return t
+}
+
 func abs64(n int64) int64 {
 	if n < 0 {
 		return -n
@@ -93,7 +109,8 @@ func (c Config) ratioAt(now time.Time) float64 {
 // regulateStep is the pure decision: state + new sample → new state.
 func (c Config) regulateStep(st RegState, s RegSample, running int, ratio float64) (RegState, RegDecision) {
 	l := c.Limits
-	st.Level = max(0, min(st.Level, len(Ladder)-1))
+	top := c.top()
+	st.Level = max(0, min(st.Level, top))
 	d := RegDecision{From: st.Level, To: st.Level}
 	win := window(s)
 	first := st.Last.At == 0
@@ -127,7 +144,7 @@ func (c Config) regulateStep(st RegState, s RegSample, running int, ratio float6
 		d.Why = "past the spawn stop: drain/trickle decide"
 	case st.Reversals > 2:
 		d.Why = "frozen: too many reversals in this window"
-	case gap > l.Band5 && st.Level == len(Ladder)-1:
+	case gap > l.Band5 && st.Level == top:
 		d.Why = "under target, ladder at its top"
 	case gap > l.Band5 && running < Ladder[st.Level].Max:
 		d.Why = "under target, but fewer workers run than allowed (queue or budget starved)"
@@ -150,7 +167,7 @@ func (c Config) regulateStep(st RegState, s RegSample, running int, ratio float6
 			st.Reversals++
 		}
 		st.LastDir = sign
-		st.Level = max(0, min(st.Level+dir, len(Ladder)-1))
+		st.Level = max(0, min(st.Level+dir, top))
 	}
 	d.To = st.Level
 	return st, d
