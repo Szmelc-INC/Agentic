@@ -10,7 +10,7 @@ package autopilot
 //	                in counts.tsv (→ rho of the ratings) for runs that did not fail
 //	                (a failed run is already booked once by laneFail)
 //	timeout         --timeout of new runs: 1.5 × p90 of done run times; ×1.5 when
-//	                ≥ 20 % of the runs were cut near the limit (the guard)
+//	                ≥ 20 % of the runs hit it (WrAPI: stopped, "the time is up")
 //	patience        --patience of new runs: 1.5 × p90 of the time a run waited
 //	                for an unreachable wrapi serve, never below the config value
 //
@@ -84,9 +84,9 @@ var logLineRe = regexp.MustCompile(`^(\d\d-\d\d \d\d:\d\d:\d\d) +(\d+) (.*)$`)
 
 var (
 	actionRe   = regexp.MustCompile(`^(run|read|edit|write|grep|ls|find|search|fetch|ask|list|cat|patch|mkdir|mv|rm) `)
-	infraRe    = regexp.MustCompile(`(?i)127\.0\.0\.1|localhost:\d|dial tcp|connection refused|wrapi serve`)
+	infraRe    = regexp.MustCompile(`(?i)127\.0\.0\.1|\[::1\]|localhost|wrapi serve`)
 	siteRe     = regexp.MustCompile(`(?i)not submitted|moving to another site|rate.?limit|too many requests|\b429\b|captcha|logged out|sign.?in required|cloudflare`)
-	runRe      = regexp.MustCompile(`(?i)run timed out|deadline exceeded|interrupted|vanished|refuses: `)
+	runRe      = regexp.MustCompile(`(?i)the time is up|run timed out|deadline exceeded|interrupted|vanished|refuses: `)
 	toolRe     = regexp.MustCompile(`(?i)^FAILED:|exit code|no such file|statat|not a regular file`)
 	movingRe   = regexp.MustCompile(`moving to another site: ([a-z0-9._-]+):`)
 	waitTimeRe = regexp.MustCompile(`\bwaiting ((?:\d+h)?(?:\d+m)?\d+(?:\.\d+)?(?:ms|s)): `)
@@ -160,6 +160,18 @@ type runtime struct {
 	Status  string
 	Secs    float64
 	WaitedS float64
+}
+
+// StatusTimeout is the runtimes.tsv status of a run WrAPI stopped at its
+// --timeout (`stopped`, "the time is up").
+const StatusTimeout = "timeout"
+
+// runStatus is the runtimes.tsv status of an ended run.
+func runStatus(x WrapiRun) string {
+	if x.Status == "stopped" && strings.Contains(x.Text, "the time is up") {
+		return StatusTimeout
+	}
+	return x.Status
 }
 
 // bookRuntime records an ended run for the timeout and patience knobs.
@@ -267,8 +279,8 @@ func (e *Engine) calibrate(ctx context.Context, rows []laneRun) {
 		_ = e.St.Put("wrapi/calib.pos", pos)
 	}
 	rt := e.runtimes()
-	e.tuneKnob(LoopWrapiTimeout, "wrapi/timeout", e.Cfg.Wrapi.Timeout, rt, timeoutTarget)
-	e.tuneKnob(LoopWrapiPatience, "wrapi/patience", e.Cfg.Wrapi.Patience, rt, patienceTarget)
+	e.tuneKnob(ctx, LoopWrapiTimeout, "wrapi/timeout", e.Cfg.Wrapi.Timeout, rt, timeoutTarget)
+	e.tuneKnob(ctx, LoopWrapiPatience, "wrapi/patience", e.Cfg.Wrapi.Patience, rt, patienceTarget)
 }
 
 // ingest books the site errors of new journal entries and watches for infra outages.
@@ -278,24 +290,30 @@ func (e *Engine) ingest(ctx context.Context, rows []laneRun, es []WrapiError) {
 		failed[r.Run] = r.Status == "failed" || r.Status == "fastfail" || r.Status == "handed"
 	}
 	pen := e.penalties()
-	booked := map[string]int{}
+	booked, seen := map[string]int{}, map[string]bool{}
 	infra, now := 0, e.St.Now()
 	for _, x := range es {
+		at, err := time.Parse(time.RFC3339, x.TS)
+		if err != nil {
+			at = now
+		}
 		switch ErrClass(x.Error) {
 		case ClassSite:
 			if s := errSite(x); s != "" {
-				pen[s]++
-				if !failed[x.Run] && s == x.Driver {
+				pen[s] += math.Exp2(-max(0, now.Sub(at).Seconds()) / penaltyHalfS) // as old as the error, not the ingestion
+				// counts.tsv is errors per request (one per run): at most one per run, none for a failed run (laneFail booked it)
+				if !failed[x.Run] && s == x.Driver && !seen[x.Run] {
 					booked[s]++
+					seen[x.Run] = true
 				}
 			}
 		case ClassInfra:
-			if t, err := time.Parse(time.RFC3339, x.TS); err == nil && now.Sub(t) < time.Hour {
+			if now.Sub(at) < time.Hour {
 				infra++
 			}
 		}
 	}
-	if len(booked) > 0 || !maps.Equal(pen, e.penalties()) {
+	if !maps.Equal(pen, e.penalties()) {
 		e.savePenalties(pen)
 	}
 	for s, n := range booked {
@@ -336,14 +354,15 @@ func timeoutTarget(cur time.Duration, rs []runtime, _ time.Duration) (time.Durat
 	var done []float64
 	cut := 0
 	for _, r := range rs {
-		if r.Status == "done" {
+		switch r.Status {
+		case "done":
 			done = append(done, r.Secs)
-		} else if r.Secs >= 0.9*cur.Seconds() {
+		case StatusTimeout:
 			cut++
 		}
 	}
 	if share := float64(cut) / float64(len(rs)); share >= calibCutShare {
-		return time.Duration(1.5 * float64(cur)), timeoutLo, timeoutHi, fmt.Sprintf("guard: %d/%d runs cut near %s", cut, len(rs), cur), true
+		return time.Duration(1.5 * float64(cur)), timeoutLo, timeoutHi, fmt.Sprintf("guard: %d/%d runs hit the timeout %s", cut, len(rs), cur), true
 	}
 	if len(done) == 0 {
 		return 0, 0, 0, "no done run", false
@@ -373,7 +392,7 @@ func patienceTarget(cur time.Duration, rs []runtime, cfg time.Duration) (time.Du
 
 // tuneKnob is one step of one knob: measure the runs since its last change,
 // compare with the target, move by gain × error inside the bounds.
-func (e *Engine) tuneKnob(loop, file, cfgVal string, all []runtime, target targetFn) {
+func (e *Engine) tuneKnob(ctx context.Context, loop, file, cfgVal string, all []runtime, target targetFn) {
 	cfg, err := time.ParseDuration(cfgVal)
 	if err != nil {
 		return
@@ -446,7 +465,22 @@ func (e *Engine) tuneKnob(loop, file, cfgVal string, all []runtime, target targe
 		_ = e.St.Put("wrapi/calib."+rec.Actuator, fmt.Sprintf("%d %d %d", d, rev, e.St.Now().Unix()))
 		e.St.Log("wrapi calibrate %s %s → %s (%s)", rec.Actuator, curS, rec.To, why)
 	}
+	if strings.HasPrefix(rec.Why, "ALARM") {
+		e.knobAlarm(ctx, rec)
+	}
 	e.loopOnce(rec)
+}
+
+// knobAlarm tells once per knob that it holds (flapping or at a bound); only
+// `autopilot wrapi calibrate --reset` frees a flapping knob.
+func (e *Engine) knobAlarm(ctx context.Context, rec LoopRecord) {
+	flag := "wrapi/calib." + rec.Actuator + ".alarm"
+	if e.St.Has(flag) {
+		return
+	}
+	_ = e.St.Touch(flag)
+	e.St.Log("wrapi calibrate ALARM %s holds at %s: %s", rec.Actuator, rec.From, rec.Why)
+	e.notify(ctx, "warn", "WrAPI lane: calibration of "+rec.Actuator+" holds", "why|"+rec.Why, "undo|autopilot wrapi calibrate --reset")
 }
 
 // knobDir reads the last direction (+1/−1, 0 = none), the reversals in a row
@@ -467,7 +501,8 @@ func (e *Engine) loopOnce(r LoopRecord) {
 
 // ResetCalibration drops every calibrated value: the config applies again.
 func (e *Engine) ResetCalibration() error {
-	return e.St.Remove("wrapi/timeout", "wrapi/patience", "wrapi/calib.timeout", "wrapi/calib.patience", "wrapi/penalty.tsv")
+	return e.St.Remove("wrapi/timeout", "wrapi/patience", "wrapi/calib.timeout", "wrapi/calib.patience", "wrapi/penalty.tsv",
+		"wrapi/calib.timeout.alarm", "wrapi/calib.patience.alarm")
 }
 
 // CalibReport is what `autopilot wrapi calibrate` shows: the patterns of the

@@ -232,9 +232,9 @@ classes; only two of them steer anything:
 
 | Class | Matches | Effect |
 |---|---|---|
-| `site` | not submitted, `moving to another site: X`, rate limit, 429, captcha, logged out | the site's penalty +1 (half-life 6 h); `pickDriver` subtracts `min(10, 2×penalty)` from its key. Runs that did not fail also book it as an error in `counts.tsv` (→ ρ of the ratings); a failed run is booked once by the lane already |
-| `infra` | `127.0.0.1`, `dial tcp`, connection refused | never a site's fault. ≥ 3 in an hour: alarm (log + notification, at most hourly) |
-| `run` | run timed out, interrupted, vanished | report only |
+| `site` | not submitted, `moving to another site: X`, rate limit, 429, captcha, logged out | the site's penalty +1, decayed from the error's own `ts` (half-life 6 h); `pickDriver` subtracts `min(10, 2×penalty)` from its key. A run that did not fail also books one error (at most one per run: `counts.tsv` is errors per request) in `counts.tsv` (→ ρ of the ratings); a failed run is booked once by the lane already |
+| `infra` | the local `wrapi serve` (`127.0.0.1`, `localhost`, `[::1]`) | never a site's fault: a run waiting for it is not stopped as a stall (`--patience` covers it). ≥ 3 in an hour: alarm (log + notification, at most hourly) |
+| `run` | the time is up, interrupted, vanished | report only |
 | `tool` | `FAILED: exit code N`, missing files | the agent's own commands: report only, nothing about the driver |
 | `noise` | a stamped action line (`run … timeout 100 …`) | ignored |
 
@@ -244,13 +244,13 @@ Two knobs set `--timeout` and `--patience` of new runs (`wrapi/timeout`, `wrapi/
 | Field | Timeout | Patience |
 |---|---|---|
 | Setpoint / metric | 1.5 × p90 of done run times | 1.5 × p90 of the serve wait per run |
-| Guard | ≥ 20 % of the runs ended unfinished at ≥ 90 % of the timeout → target ×1.5 | a run that failed after waiting ≥ 90 % of the patience → target ×1.5 |
+| Guard | ≥ 20 % of the runs hit the timeout (WrAPI: `stopped`, "the time is up"; `timeout` in `runtimes.tsv`) → target ×1.5 | a run that failed after waiting ≥ 90 % of the patience → target ×1.5 |
 | Sensor | `runtimes.tsv`, the newest 50 runs that ended after the last change | same |
 | Actuator | 30m … 2h, whole minutes | config value … 30m (never below the config) |
 | Error | ln(target / value) | same |
 | Gain | 0.5, band ±ln 1.15 (≈ ±15 %) | same |
 | Cadence | a step only after 5 runs ended since the last change (D = 0) | same |
-| Stop / alarm | continuous: 3 reversals in a row or a knob at its bound → `ALARM` record, the value holds; `loops-off` freezes; undo `--reset` | same |
+| Stop / alarm | continuous: 3 reversals in a row or a knob at its bound → `ALARM` record, log line and one notification; the value holds. A flapping knob stays held until `wrapi calibrate --reset` (the only way out); `loops-off` freezes; undo `--reset` | same |
 
 Every step that measured something is one record in `loops.jsonl` (`L1-wrapi-timeout`, `L1-wrapi-patience`; a held
 knob with an unchanged reading is not repeated). `autopilot wrapi calibrate` reports the patterns of the whole journal:

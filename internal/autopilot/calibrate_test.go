@@ -37,7 +37,7 @@ func TestErrClass(t *testing.T) {
 	if s := errSite(WrapiError{Driver: "pool", Error: "rate limit"}); s != "" {
 		t.Errorf("pool without a name: %q", s)
 	}
-	if w := infraWait([]string{"x waiting 30s: dial tcp 127.0.0.1:8787: refused", "x waiting 1m0s: connection refused",
+	if w := infraWait([]string{"x waiting 30s: dial tcp 127.0.0.1:8787: refused", "x waiting 1m0s: dial tcp 127.0.0.1:8787: connection refused", "x waiting 9s: dial tcp 1.2.3.4:443: connection refused",
 		"x waiting 5m: mercury: rate limit"}); w != 90 {
 		t.Errorf("infra wait %v", w)
 	}
@@ -70,6 +70,7 @@ func TestCalibrateIngest(t *testing.T) {
 	appendErr(t, e,
 		WrapiError{TS: ts, Run: "r1", Driver: "mercury", Error: "mercury: the prompt was not submitted"},
 		WrapiError{TS: ts, Run: "r1", Driver: "mercury", Error: "FAILED: exit code 1"},
+		WrapiError{TS: ts, Run: "r1", Driver: "mercury", Error: "mercury: rate limit"}, // same run: one error per request
 		WrapiError{TS: ts, Run: "r2", Driver: "ecosia", Error: "rate limit"},
 		WrapiError{TS: ts, Run: "r3", Driver: "pool", Error: "moving to another site: chatgpt: not submitted"})
 	e.calibrate(context.Background(), rows)
@@ -77,20 +78,20 @@ func TestCalibrateIngest(t *testing.T) {
 	if c["mercury"].err != 1 || c["ecosia"].err != 0 || c["chatgpt"].err != 0 {
 		t.Errorf("counts: %+v (failed runs and pool runs are not booked again)", c)
 	}
-	if p := e.penalties(); p["mercury"] != 1 || p["ecosia"] != 1 || p["chatgpt"] != 1 {
+	if p := e.penalties(); p["mercury"] != 2 || p["ecosia"] != 1 || p["chatgpt"] != 1 {
 		t.Errorf("penalties: %v", p)
 	}
 	e.calibrate(context.Background(), rows) // idempotent: the cursor moved on
-	if p := e.penalties(); p["mercury"] != 1 || e.counts()["mercury"].err != 1 {
+	if p := e.penalties(); p["mercury"] != 2 || e.counts()["mercury"].err != 1 {
 		t.Errorf("second pass booked again: %v %+v", p, e.counts())
 	}
 	*now = now.Add(6 * time.Hour) // one half-life
-	if p := e.Penalty("mercury"); p < 0.99 || p > 1.01 {
-		t.Errorf("decayed penalty %v, want 2×0.5", p)
+	if p := e.Penalty("mercury"); p < 1.99 || p > 2.01 {
+		t.Errorf("decayed penalty %v, want 2×2×0.5", p)
 	}
 	// a shrunk journal (moved away) is read from the start
 	_ = os.WriteFile(e.St.path("wrapi/errors.jsonl"), nil, 0o644)
-	appendErr(t, e, WrapiError{TS: ts, Run: "r1", Driver: "mercury", Error: "captcha"})
+	appendErr(t, e, WrapiError{TS: ts, Run: "r1", Driver: "mercury", Error: "captcha"}) // 6 h old: counts half
 	e.calibrate(context.Background(), rows)
 	if p := e.penalties(); p["mercury"] < 1.49 || p["mercury"] > 1.51 {
 		t.Errorf("after shrink: %v", p)
@@ -141,7 +142,13 @@ func TestCalibrateTimeout(t *testing.T) {
 		t.Fatalf("moved without new runs: %s", e.LaneTimeout())
 	}
 	*now = now.Add(time.Minute)
-	bookRuns(e, 5, "failed", 41*60, 0) // the guard: every run cut near the limit → up
+	bookRuns(e, 5, "stalled", 41*60, 0) // stopped for a site wait near the limit: no timeout
+	e.calibrate(context.Background(), nil)
+	if e.LaneTimeout() != "42m0s" {
+		t.Fatalf("stalled runs fired the guard: %s", e.LaneTimeout())
+	}
+	*now = now.Add(time.Minute)
+	bookRuns(e, 5, StatusTimeout, 42*60, 0) // the guard: every run hit the timeout → up
 	e.calibrate(context.Background(), nil)
 	if d, _ := time.ParseDuration(e.LaneTimeout()); d <= 42*time.Minute {
 		t.Fatalf("guard did not raise the timeout: %s", e.LaneTimeout())
@@ -150,7 +157,7 @@ func TestCalibrateTimeout(t *testing.T) {
 		t.Errorf("reversals %d, want 1", rev)
 	}
 	recs := e.Loops(LoopWrapiTimeout, 0)
-	if len(recs) != 2 || recs[1].Loop != LoopWrapiTimeout || !recs[1].Measured {
+	if len(recs) != 3 || recs[2].Loop != LoopWrapiTimeout || !recs[2].Measured {
 		t.Errorf("loop records: %+v", recs)
 	}
 	if err := e.ResetCalibration(); err != nil || e.LaneTimeout() != "1h" {

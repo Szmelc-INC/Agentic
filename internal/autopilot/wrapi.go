@@ -336,8 +336,8 @@ func (e *Engine) reconcile(ctx context.Context, rows []laneRun, tasks []Task, ds
 			continue
 		case x.Status == "running" && concrete(r.Driver):
 			line, ok := e.laneWaiting(ctx, r.Run)
-			if !ok {
-				continue
+			if !ok || infraRe.MatchString(line) {
+				continue // a wait for the local wrapi serve is no site's fault: --patience handles it
 			}
 			if err := e.Wrapi.Stop(ctx, r.Run); err != nil {
 				e.St.Log("wrapi stop FAILED %s run=%s: %v", r.Task, r.Run, err)
@@ -426,7 +426,7 @@ func (e *Engine) laneFail(ctx context.Context, rows []laneRun, i int, x WrapiRun
 	r := rows[i]
 	drv := r.driverOf(x)
 	e.count(drv, 0, 1)
-	e.bookRuntime(r, drv, x.Status, e.journal(ctx, r, drv))
+	e.bookRuntime(r, drv, runStatus(x), e.journal(ctx, r, drv))
 	e.rate(drv, "reliability", -6, "auto: "+x.Status)
 	next := r.Attempt + 1
 	if x.Status != "stalled" && e.St.Now().Unix()-r.Started < laneFastS {
