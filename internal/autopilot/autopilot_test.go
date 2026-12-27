@@ -74,12 +74,22 @@ func TestHookPre(t *testing.T) {
 		b, _ := json.Marshal(map[string]any{"tool_name": "Bash", "tool_input": map[string]string{"command": c}})
 		return string(b)
 	}
-	if e.HookPre("T-0001", strings.NewReader(bash("make"))) != "" {
+	pre := func(worker, in string) bool {
+		d, h := e.HookPre(worker, strings.NewReader(in))
+		return d == "" && h == ""
+	}
+	if !pre("T-0001", bash("make")) {
 		t.Fatal("refused without a hold")
 	}
+	if pre("T-0001", bash("sudo ls")) || !pre("", bash("sudo ls")) {
+		t.Fatal("escalation guard: want deny in a worker without a hold, no-op outside")
+	}
 	_ = e.St.Touch("hold")
-	if e.HookPre("", strings.NewReader(bash("make"))) != "" {
+	if !pre("", bash("make")) {
 		t.Fatal("refused outside a worker")
+	}
+	if d, _ := e.HookPre("T-0001", strings.NewReader(bash("git push && sudo ls"))); d == "" {
+		t.Fatal("escalation passed as a checkpoint command during a hold")
 	}
 	for in, ok := range map[string]bool{
 		bash("git commit -m x"):                                 true,
@@ -95,8 +105,104 @@ func TestHookPre(t *testing.T) {
 		`{"tool_name":"Edit","tool_input":{"command":"git x"}}`: false,
 		`not json`: false,
 	} {
-		if got := e.HookPre("T-0001", strings.NewReader(in)) == ""; got != ok {
+		if got := pre("T-0001", in); got != ok {
 			t.Errorf("%s: allowed=%v want %v", in, got, ok)
+		}
+	}
+}
+
+func TestEscalation(t *testing.T) {
+	for cmd, deny := range map[string]bool{
+		// direct, chained, nested, wrapped
+		"sudo ls":                          true,
+		"/usr/bin/sudo ls":                 true,
+		"cd x && sudo ls":                  true,
+		"true; pkexec id":                  true,
+		"false || doas ls":                 true,
+		"ls | sudo tee f":                  true,
+		"make &\nsu -c id":                 true,
+		`echo "$(sudo id)"`:                true,
+		"echo `run0 id`":                   true,
+		"(cd x; sudo make install)":        true,
+		"{ sudo ls; }":                     true,
+		"if true; then sudo ls; fi":        true,
+		"FOO=1 sudo ls":                    true,
+		"env FOO=1 -u BAR /usr/bin/sudo x": true,
+		"nohup timeout 5 sudo ls":          true,
+		"echo a | xargs -n1 sudo rm":       true,
+		`bash -c 'sudo ls'`:                true,
+		`sh -lc "pacman -S x"`:             true,
+		"watch -d sudo ls":                 true,
+		"echo x | xargs -l sudo rm":        true,
+		`find . -exec sudo rm {} \;`:       true,
+		"eval sudo ls":                     true,
+		"bash <<EOF\nsudo ls\nEOF":         true,
+		"s''udo ls":                        true,
+		`\sudo ls`:                         true,
+		"echo \"unclosed; sudo ls":         true, // does not parse
+		// tools that ask for root
+		"szmelc install X":          true,
+		"szmelc install -u":         true,
+		"szmelc remove X":           true,
+		"szmelc update":             true,
+		"szmelc on X":               true,
+		"szmelc repo add saur":      true,
+		"szmelc daemons restart x":  true,
+		"szmelc fix X":              true,
+		"pacman -S x":               true,
+		"pacman -Syu":               true,
+		"pacman -Sc":                true,
+		"pacman -U x.pkg.tar.zst":   true,
+		"pacman -Rns x":             true,
+		"pacman --sync x":           true,
+		"yay -S x":                  true,
+		"yay":                       true,
+		"paru bash-armor":           true,
+		"makepkg -si":               true,
+		"makepkg --syncdeps":        true,
+		"systemctl restart x":       true,
+		"systemctl enable --now x":  true,
+		"systemd-run --unit=x make": true,
+		"reboot":                    true,
+		// harmless
+		"pacman -Q":                                   false,
+		"pacman -Qi bash":                             false,
+		"pacman -Ss foo":                              false,
+		"pacman -Si foo":                              false,
+		"pacman -Sp foo":                              false,
+		"pacman -Rp foo":                              false,
+		"yay -Ss foo":                                 false,
+		"yay -G foo":                                  false,
+		"paru -Qm":                                    false,
+		"makepkg":                                     false,
+		"makepkg -f --noconfirm":                      false,
+		"systemctl --user status x":                   false,
+		"systemctl restart --user x":                  false,
+		"systemctl status sshd":                       false,
+		"systemctl is-active nginx":                   false,
+		"systemd-run --user --unit=x make":            false,
+		"szmelc install --dry-run X":                  false,
+		"szmelc install -n X":                         false,
+		"szmelc update -n":                            false,
+		"szmelc list":                                 false,
+		"szmelc info X":                               false,
+		"szmelc daemons logs x":                       false,
+		"szmelc launcher fix":                         false,
+		"szmelc install --help":                       false,
+		`git commit -m "block sudo"`:                  false,
+		`sz log T-1 "no sudo pacman -S"`:              false,
+		`find . -name '*.go' -exec grep -l sudo {} +`: false,
+		"echo sudo":                                   false,
+		"rg -n sudo internal":                         false,
+		"sudoku":                                      false,
+		"command -v sudo":                             false,
+		"cat <<EOF\nsudo ls\nEOF":                     false,
+		"make test # then sudo make install":          false,
+		"go test ./... && make build":                 false,
+		"":                                            false,
+	} {
+		if got := Escalation(cmd); (got != "") != deny {
+			t.Errorf("%q: %q, want deny=%v", cmd, got, deny)
 		}
 	}
 }
