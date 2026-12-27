@@ -198,13 +198,25 @@ func (e *Engine) Regulate(ctx context.Context, p plan.Result, running int, force
 	if !strings.HasPrefix(p.Src, "live") {
 		e.St.Log("regulate: budget source %q is not live → keep L%d", p.Src, st.Level)
 		_ = e.St.Touch("regulate.json")
-		return RegDecision{From: st.Level, To: st.Level, Why: "stale sensor"}, true
+		d := RegDecision{From: st.Level, To: st.Level, Why: "stale sensor"}
+		e.loopLog(e.Cfg.schedulerRecord(RegSample{At: now.Unix(), U5: p.U5, U7: p.U7, H7: p.H7, M5: p.M5}, st, d, false))
+		return d, true
 	}
 	s := RegSample{At: now.Unix(), U5: p.U5, U7: p.U7, H7: p.H7, M5: p.M5}
 	cfg, ratio := e.autoPace(ctx, p)
+	old := st
 	st, d := cfg.regulateStep(st, s, running, ratio)
+	off := e.LoopsOff()
+	if off {
+		st, d = holdStep(old, st, d)
+	}
 	b, _ := json.Marshal(st)
 	_ = e.St.Put("regulate.json", string(b))
+	e.loopLog(cfg.schedulerRecord(s, st, d, off))
+	if off {
+		e.St.Log("regulate u5=%s u7=%s running=%d %s", num(p.U5), num(p.U7), running, d)
+		return d, true
+	}
 	lv := Ladder[d.To]
 	if e.MaxWorkers() != lv.Max {
 		_ = e.St.Put("max", lv.Max)
@@ -214,6 +226,21 @@ func (e *Engine) Regulate(ctx context.Context, p plan.Result, running int, force
 	}
 	e.St.Log("regulate u5=%s u7=%s running=%d %s", num(p.U5), num(p.U7), running, d)
 	return d, true
+}
+
+// holdStep is the kill switch applied to one step (pure): the new sample is kept, so the rate
+// stays measurable, but the level and the reversal count stay what they were.
+func holdStep(old, st RegState, d RegDecision) (RegState, RegDecision) {
+	if d.To != d.From {
+		d.Why = fmt.Sprintf("would go L%d→L%d (%s)", d.From, d.To, d.Why)
+	}
+	d.Why = "frozen: kill switch (loops-off); " + d.Why
+	st.Level = old.Level
+	if st.Window == old.Window {
+		st.LastDir, st.Reversals = old.LastDir, old.Reversals
+	}
+	d.From, d.To = old.Level, old.Level
+	return st, d
 }
 
 // RegulateNow runs one regulation step at once (fresh budget reading).

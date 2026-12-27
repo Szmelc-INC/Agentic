@@ -25,6 +25,8 @@ import (
 //	curator.last  mtime = last curator run
 //	review.json   {at, summary} of the newest daily review (lookback source)
 //	last-tick     one line about the newest tick
+//	loops.jsonl   one LoopRecord per feedback loop step, see loops.go
+//	loops-off     exists = kill switch: loops log but do not actuate (guards stay)
 //	runs/ID       finished runs of a task; ID.start epoch, ID.eff effort of the
 //	              newest run, ID.effort escalation override, ID.wait parked on unit
 //	wrapi/        the WrAPI lane, see wrapi.go

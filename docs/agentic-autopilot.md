@@ -122,6 +122,7 @@ Two workers in a row that fail within 5 minutes stop the autopilot and send a no
 | `mode [AUTO\|ECO\|NORMAL\|HIGH\|MAX]` | base model and effort; `AUTO` follows the budget tier |
 | `max [N]`, `until [DATE\|EPOCH\|clear]`, `trickle [on\|off]` | worker cap, auto-off time, trickle phase |
 | `regulate [--dry-run]` | run the pace regulator now; prints `L→L (cap×MODE) rate proj target: why` |
+| `loops [LOOP] [-n N]`, `loops on\|off` | feedback loop journal `loops.jsonl`; `off` = kill switch, loops log but do not actuate ([agentic-loops.md](agentic-loops.md)) |
 | `kill ID` | stop one worker; the task stays in the queue |
 | `rank`, `rank show [--all]` | run the ranker now, print the scored queue |
 | `score ID V I C R [why]` | used by the ranker |
