@@ -323,6 +323,12 @@ func (w CLIWrapi) Drivers(ctx context.Context) ([]WrapiDriver, error) {
 	return out, nil
 }
 
+// Stop implements WrapiAgents.
+func (w CLIWrapi) Stop(ctx context.Context, id string) error {
+	_, err := run(ctx, nil, w.Cmd, "agent", "stop", "--no-color", id)
+	return err
+}
+
 // Remove implements WrapiAgents.
 func (w CLIWrapi) Remove(ctx context.Context, ws Workspace) error {
 	if ws.Repo != "" {

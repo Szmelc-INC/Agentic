@@ -172,8 +172,25 @@ func TestLocalGateSpawn(t *testing.T) {
 	if !slices.ContainsFunc(rt.sets, func(x string) bool { return strings.HasPrefix(x, "T-0001 status=doing assignee=local") }) {
 		t.Fatalf("claim: %q", rt.sets)
 	}
-	// The private one gets its turn: no helpers.
+	// One run per driver (one model at a time): a higher cap starts no second run.
 	e.Cfg.Local.Max = 2
+	if err := e.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(l.starts) != 1 {
+		t.Fatalf("a second run on the one local driver: %+v", l.starts)
+	}
+	// The first run ended: the private one gets its turn, no helpers.
+	rows := e.runsAt("local")
+	rows[0].Status = "done"
+	for i := range rt.tasks {
+		if rt.tasks[i].ID == "T-0001" {
+			rt.tasks[i].Status = "done"
+		}
+	}
+	if err := e.saveRunsAt("local", rows); err != nil {
+		t.Fatal(err)
+	}
 	if err := e.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}

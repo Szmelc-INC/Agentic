@@ -178,7 +178,14 @@ WrAPI agents are less trusted than Claude, so the lane isolates them and never l
   read-only). The brief is the [`wrapi`](../internal/autopilot/prompts/wrapi.md) template: title and body of the
   task without its header, log and `repo:` line; results as files, a VERIFY.md for the task's check, `DONE: …` last.
 - The lane never pushes, merges, tags, or sets a task done. Every sz change is made by the tick.
-- Own cap (`max`, default 4; `autopilot wrapi max N`). The Claude 5h/7d hold and kill, the worker cap and the ranker
+- **One run per driver**: every run gets one concrete driver, never `pool`, `auto` or a list, and never one an
+  active run holds (two runs on one site collide in its browser profile and burn its rate limit). Pick: of
+  `wrapi drivers --rank --json` those with score ≥ `min_score`, no cooldown, not excluded, not `local_lane.driver`
+  and not busy; `driver` first when it is concrete, then rank score + 2 × the driver's overall rating, then name;
+  drivers this task has not used in its cycle beat used ones. No free driver (or no ranking) → the task waits in the
+  queue (no fast failure). An active run on `pool`/`auto`/a list (older rows) may sit on any driver: nothing starts
+  beside it.
+- Own cap (`max`, default 4; `autopilot wrapi max N`); the free drivers cap it too. The Claude 5h/7d hold and kill, the worker cap and the ranker
   gate don't apply; `autopilot stop` stops both lanes, `autopilot wrapi stop` only this one.
 
 Each tick (under `wrapi/lock`): `wrapi agent ps --json` reconciles the active runs of `wrapi/runs.tsv`, then lane tasks
@@ -187,7 +194,8 @@ are claimed (`status=doing assignee=wrapi`) and started up to the cap.
 | Run ended | What the tick does |
 |---|---|
 | `done` | log `wrapi RUN done on D: <text> — out: DIR` (or worktree + branch), then `status=todo assignee=`, lane tags removed, `verify` + `via-wrapi-done` added (+ `verify-diff` for a worktree). Auto-rating: reliability +6, speed `10 − 20·min(1, min/60)` |
-| `failed`, `stopped`, `interrupted`, gone from `ps` | errors +1, reliability −6; attempt < `attempts` → start again on the best driver of `wrapi drivers --rank --json` this task has not used yet (score ≥ `min_score`, no cooldown, not excluded; else `driver`). The last attempt failed → `status=todo assignee=`, lane tags removed, log `lane: wrapi failed N× → claude` |
+| `running`, but the last line of its log is a wait (`waiting 1m4s: …`: its driver refuses or is down) | `wrapi agent stop RUN`, then as `failed` in the same tick (an attempt, never a fast failure). Only for concrete drivers: `pool` runs fail over inside WrAPI |
+| `failed`, `stopped`, `interrupted`, gone from `ps` | errors +1, reliability −6; attempt < `attempts` → start again at once, in the same tick, on the next free driver (see the pick above); none free → back to the queue. The last attempt failed → `status=todo assignee=`, lane tags removed, log `lane: wrapi failed N× → claude` |
 | ended within 2 min, or `start` failed | a fast failure: not counted as an attempt; 3 in a row stop the lane (`wrapi/stopped`) with a notification, `autopilot wrapi start` resumes it |
 
 A `verify` task is an ordinary Claude task. Without `verify-diff` it runs as ECO at low effort: a quick plausibility
@@ -252,7 +260,7 @@ systemctl --user enable --now agentic-gpu-gate.service
 One local model on the GPU as a 24/7 worker: queue tasks (tag `autopilot`) with one of `local_lane.tags` (`via-local`,
 `local`; they beat the WrAPI lane's tags) run as `wrapi agent` runs on **one** local driver (`local_lane.driver`, an
 `api.kind: "openai"` WrAPI driver for ollama at `http://127.0.0.1:11434/v1` serving `local_lane.model`), one at a time
-(`max: 1`, one GPU), outside the Claude budget, whenever the [GPU gate](#gpu-gate) is open. Each tick keeps the lane
+(one run per driver, like one ollama model at a time: `max` above 1 never starts a second run), outside the Claude budget, whenever the [GPU gate](#gpu-gate) is open. Each tick keeps the lane
 busy while the gate is open and tasks wait. Opt-in:
 
 ```json

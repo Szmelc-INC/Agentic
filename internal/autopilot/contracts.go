@@ -121,6 +121,7 @@ type WrapiAgents interface {
 	Runs(ctx context.Context) ([]WrapiRun, error)
 	Log(ctx context.Context, run string, n int) ([]string, error)
 	Drivers(ctx context.Context) ([]WrapiDriver, error)
+	Stop(ctx context.Context, run string) error    // a run whose driver refuses (it moves to another)
 	Remove(ctx context.Context, w Workspace) error // only after a review
 }
 

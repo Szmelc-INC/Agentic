@@ -191,7 +191,9 @@ func (e *Engine) localTick(ctx context.Context, tasks []Task) {
 			_ = e.Tasks.Set(ctx, t.ID, []string{"status=todo", "assignee="}, "local lane: no run on record → back to the queue")
 		}
 	}
-	slots := e.LocalMax()
+	// One run per driver, like one ollama model at a time: every local run is on
+	// local_lane.driver, so local/max above 1 never starts a second one.
+	slots := min(e.LocalMax(), 1)
 	for _, r := range rows {
 		if r.Status == "active" || r.Status == "paused" {
 			slots-- // a paused run keeps its slot: the GPU is its when the gate opens
