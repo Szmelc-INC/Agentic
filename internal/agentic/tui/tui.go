@@ -54,6 +54,9 @@ type Model struct {
 	o       Options
 	screens []Screen
 	active  int
+	secs    []slot
+	sec     int // open section index into secs, -1 = the tabs
+	secReq  time.Time
 	w, h    int
 
 	report  state.Report
@@ -85,7 +88,7 @@ func New(o Options) Model {
 	sp.Style = o.St.Accent
 	in := textinput.New()
 	in.Prompt = ""
-	m := Model{o: o, loading: true, lastReq: o.Now(), screens: buildScreens(Env{St: o.St, NoColor: o.NoColor}), spin: sp, input: in, helpVP: viewport.New(0, 0)}
+	m := Model{o: o, loading: true, lastReq: o.Now(), screens: buildScreens(Env{St: o.St, NoColor: o.NoColor}), secs: buildSections(Env{St: o.St, NoColor: o.NoColor}), sec: -1, spin: sp, input: in, helpVP: viewport.New(0, 0)}
 	for i, s := range m.screens {
 		if o.Tab != "" && strings.EqualFold(s.Title(), o.Tab) {
 			m.active = i
@@ -142,6 +145,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.o.Refresh > 0 && !m.loading && m.o.Now().Sub(m.lastReq) >= m.o.Refresh {
 			cmds = append(cmds, m.startFetch())
 		}
+		if m.sec >= 0 {
+			if d := m.secs[m.sec].s.Refresh(); d > 0 && m.o.Now().Sub(m.secReq) >= d {
+				var c tea.Cmd
+				m, c = m.refreshSection()
+				cmds = append(cmds, c)
+			}
+		}
 		c := tea.Batch(cmds...)
 		return m, c
 	case spinner.TickMsg:
@@ -162,6 +172,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, c
 			}
 		}
+		for i, s := range m.secs {
+			if s.s.Title() == a.ScreenTitle() {
+				ns, c := s.s.Update(msg, &m.report)
+				m.secs[i].s = ns
+				return m, c
+			}
+		}
 		return m, nil
 	}
 	// anything else goes to the active screen
@@ -169,6 +186,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) toScreen(msg tea.Msg) (Model, tea.Cmd) {
+	if m.sec >= 0 {
+		ns, c := m.secs[m.sec].s.Update(msg, &m.report)
+		m.secs[m.sec].s = ns
+		return m, c
+	}
 	if len(m.screens) == 0 {
 		return m, nil
 	}
@@ -182,6 +204,29 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if k == "ctrl+c" {
 		m.quitting = true
 		return m, tea.Quit
+	}
+	if n := fkey(k); n > 0 { // F-keys work from everywhere, overlays included
+		if m.mode != modeNormal {
+			m.mode = modeNormal
+			m.input.Blur()
+		}
+		if n == 1 {
+			if m.help {
+				m.help = false
+				return m, nil
+			}
+			return m.openHelp(), nil
+		}
+		m.help = false
+		for i, s := range m.secs {
+			if s.fkey == n {
+				if i == m.sec {
+					return m.closeSection(), nil
+				}
+				return m.openSection(i)
+			}
+		}
+		return m, nil
 	}
 	if m.help {
 		switch k {
@@ -205,19 +250,30 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "q":
 		m.quitting = true
 		return m, tea.Quit
+	case "esc":
+		if m.sec >= 0 {
+			return m.closeSection(), nil
+		}
 	case "tab":
+		if m.sec >= 0 {
+			return m.closeSection(), nil
+		}
 		return m.goTab(m.active + 1), nil
 	case "shift+tab":
+		if m.sec >= 0 {
+			return m.closeSection(), nil
+		}
 		return m.goTab(m.active - 1), nil
 	case "r":
 		c := m.startFetch()
+		if m.sec >= 0 {
+			var sc tea.Cmd
+			m, sc = m.refreshSection()
+			c = tea.Batch(c, sc)
+		}
 		return m, c
 	case "?":
-		m.help = true
-		m.helpVP.Width, m.helpVP.Height = max(10, m.w-4), max(3, m.h-4)
-		m.helpVP.SetContent(m.helpText())
-		m.helpVP.GotoTop()
-		return m, nil
+		return m.openHelp(), nil
 	case ":":
 		m.mode = modePalette
 		m.input.Prompt = ":"
@@ -232,7 +288,7 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if len(k) == 1 && k[0] >= '1' && k[0] <= '9' {
 		if n := int(k[0] - '1'); n < len(m.screens) {
-			return m.goTab(n), nil
+			return m.closeSection().goTab(n), nil
 		}
 		return m, nil
 	}
@@ -255,10 +311,45 @@ func (m Model) goTab(i int) Model {
 
 func (m Model) setFilter(f string) Model {
 	m.filter = f
-	if fs, ok := m.screens[m.active].(Filterer); ok {
+	var target any
+	if m.sec >= 0 {
+		target = m.secs[m.sec].s
+	} else if len(m.screens) > 0 {
+		target = m.screens[m.active]
+	}
+	if fs, ok := target.(Filterer); ok {
 		fs.SetFilter(f)
 	}
 	return m
+}
+
+func (m Model) openHelp() Model {
+	m.help = true
+	m.helpVP.Width, m.helpVP.Height = max(10, m.w-4), max(3, m.h-4)
+	m.helpVP.SetContent(m.helpText())
+	m.helpVP.GotoTop()
+	return m
+}
+
+// openSection shows section i instead of the tab and asks it to load.
+func (m Model) openSection(i int) (Model, tea.Cmd) {
+	m = m.setFilter("")
+	m.sec = i
+	return m.refreshSection()
+}
+
+func (m Model) closeSection() Model {
+	if m.sec < 0 {
+		return m
+	}
+	m = m.setFilter("")
+	m.sec = -1
+	return m
+}
+
+func (m Model) refreshSection() (Model, tea.Cmd) {
+	m.secReq = m.o.Now()
+	return m.toScreen(RefreshMsg{})
 }
 
 func (m Model) filterKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -309,6 +400,12 @@ func (m Model) commands() []string {
 	}
 	for _, s := range m.screens {
 		if t := strings.ToLower(s.Title()); !seen[t] {
+			seen[t] = true
+			cs = append(cs, t)
+		}
+	}
+	for _, s := range m.secs {
+		if t := strings.ToLower(s.s.Title()); !seen[t] {
 			seen[t] = true
 			cs = append(cs, t)
 		}
@@ -364,12 +461,9 @@ func (m Model) exec(line string) (tea.Model, tea.Cmd) {
 		c := m.startFetch()
 		return m, c
 	case "help", "?":
-		m.help = true
-		m.helpVP.Width, m.helpVP.Height = max(10, m.w-4), max(3, m.h-4)
-		m.helpVP.SetContent(m.helpText())
-		m.helpVP.GotoTop()
-		return m, nil
+		return m.openHelp(), nil
 	case "goto", "go", "tab":
+		m = m.closeSection()
 		if len(f) != 2 {
 			return m.fail("usage: goto N")
 		}
@@ -381,7 +475,15 @@ func (m Model) exec(line string) (tea.Model, tea.Cmd) {
 	}
 	for i, s := range m.screens {
 		if strings.ToLower(s.Title()) == cmd {
-			return m.goTab(i), nil
+			return m.closeSection().goTab(i), nil
+		}
+	}
+	for i, s := range m.secs {
+		if strings.ToLower(s.s.Title()) == cmd || "f"+itoa(s.fkey) == cmd {
+			if i == m.sec {
+				return m, nil
+			}
+			return m.openSection(i)
 		}
 	}
 	return m.fail("unknown command: " + f[0])
@@ -400,11 +502,32 @@ func (m Model) helpText() string {
 		names = append(names, strings.ToLower(s.Title()))
 	}
 	b.WriteString("- tab names: `" + strings.Join(names, "`, `") + "`\n")
+	names = nil
+	for _, s := range m.secs {
+		names = append(names, strings.ToLower(s.s.Title()))
+	}
+	if len(names) > 0 {
+		b.WriteString("- section names: `" + strings.Join(names, "`, `") + "` (or `f2`…)\n")
+	}
 	b.WriteString("- `Tab` completes a command\n")
-	if len(m.screens) > 0 {
-		s := m.screens[m.active]
-		fmt.Fprintf(&b, "\n## %s\n\n", s.Title())
-		if ks := s.Keys(); len(ks) > 0 {
+	b.WriteString("\n## Sections (F-keys, from any tab)\n\n- `F1`  this help\n")
+	for _, s := range m.secs {
+		fmt.Fprintf(&b, "- `F%d`  %s (again or `esc`: back to the tabs)\n", s.fkey, s.s.Title())
+	}
+	b.WriteString("\n## Docs\n\n")
+	for _, d := range helpDocs {
+		fmt.Fprintf(&b, "- `docs/%s`  %s\n", d[0], d[1])
+	}
+	var title string
+	var keys []Key
+	if m.sec >= 0 {
+		title, keys = "F"+itoa(m.secs[m.sec].fkey)+" "+m.secs[m.sec].s.Title(), m.secs[m.sec].s.Keys()
+	} else if len(m.screens) > 0 {
+		title, keys = m.screens[m.active].Title(), m.screens[m.active].Keys()
+	}
+	if title != "" {
+		fmt.Fprintf(&b, "\n## %s\n\n", title)
+		if ks := keys; len(ks) > 0 {
 			for _, k := range ks {
 				fmt.Fprintf(&b, "- `%s`  %s\n", k.Keys, k.Desc)
 			}
@@ -418,8 +541,16 @@ func (m Model) helpText() string {
 func coreKeys() []Key {
 	return []Key{
 		{"tab / shift+tab", "next / previous tab"}, {"1-9", "jump to tab"}, {"/", "filter the tab"},
-		{":", "command palette"}, {"r", "refresh now"}, {"?", "this help"}, {"q / ctrl+c", "quit"},
+		{":", "command palette"}, {"r", "refresh now"}, {"? / F1", "this help"}, {"F2-F12", "open / close a section"},
+		{"esc", "close the section"}, {"q / ctrl+c", "quit"},
 	}
+}
+
+// helpDocs are the docs the help links (repo paths, also on GitHub).
+var helpDocs = [][2]string{
+	{"agentic-tui.md", "this TUI, tabs and sections"}, {"agentic-autopilot.md", "autopilot, regulator, WrAPI and local lanes"},
+	{"claude-budget.md", "budget plan, tiers, 5h/7d windows"}, {"centrala.md", "centrala workspaces and `centrala perm`"},
+	{"agentic-army.md", "providers and the ARMY ledger"}, {"agentic-harnesses.md", "harnesses"},
 }
 
 func (m Model) View() string {
@@ -432,7 +563,9 @@ func (m Model) View() string {
 		return title + "\n\n" + clip(m.helpVP.View(), m.w, m.h-3) + "\n" + st.Dim.Render("esc / ? / q close")
 	}
 	body := ""
-	if len(m.screens) > 0 {
+	if m.sec >= 0 {
+		body = m.secs[m.sec].s.View(&m.report, m.w, m.h-3)
+	} else if len(m.screens) > 0 {
 		body = m.screens[m.active].View(&m.report, m.w, m.h-3)
 	}
 	return m.tabBar() + "\n" + st.Line.Render(strings.Repeat("─", m.w)) + "\n" + clip(body, m.w, m.h-3) + "\n" + m.footer()
@@ -443,10 +576,13 @@ func (m Model) View() string {
 func (m Model) tabs(level int) string {
 	st := m.o.St
 	var parts []string
+	if m.sec >= 0 {
+		parts = append(parts, st.Title.Render(fmt.Sprintf("F%d %s", m.secs[m.sec].fkey, m.secs[m.sec].s.Title())))
+	}
 	for i, s := range m.screens {
 		label := fmt.Sprintf("[%d] %s", i+1, s.Title())
 		switch {
-		case i == m.active:
+		case i == m.active && m.sec < 0:
 			parts = append(parts, st.Title.Render(label))
 		case level == 0:
 			parts = append(parts, st.Silver.Render(" "+label+" "))
@@ -493,15 +629,23 @@ func (m Model) footer() string {
 		return st.Dim.Render(m.flash)
 	}
 	var hints []string
-	if len(m.screens) > 0 {
-		for _, k := range m.screens[m.active].Keys() {
-			hints = append(hints, st.Accent.Render(k.Keys)+" "+st.Dim.Render(k.Desc))
-		}
+	var keys []Key
+	if m.sec >= 0 {
+		keys = append(m.secs[m.sec].s.Keys(), Key{"esc", "back"})
+	} else if len(m.screens) > 0 {
+		keys = m.screens[m.active].Keys()
+	}
+	for _, k := range keys {
+		hints = append(hints, st.Accent.Render(k.Keys)+" "+st.Dim.Render(k.Desc))
 	}
 	for _, k := range []Key{{"q", "quit"}, {"tab", "next"}, {"/", "filter"}, {":", "cmd"}, {"r", "refresh"}, {"?", "help"}} {
 		hints = append(hints, st.Accent.Render(k.Keys)+" "+st.Dim.Render(k.Desc))
 	}
-	line := strings.Join(hints, "   ")
+	fk := []string{st.Accent.Render("F1") + " " + st.Dim.Render("help")}
+	for _, s := range m.secs {
+		fk = append(fk, st.Accent.Render("F"+itoa(s.fkey))+" "+st.Dim.Render(strings.ToLower(s.s.Title())))
+	}
+	line := strings.Join(fk, " ") + "   " + strings.Join(hints, "   ")
 	if m.filter != "" {
 		line = st.Highlight.Render("filter: "+m.filter) + "  " + line
 	}

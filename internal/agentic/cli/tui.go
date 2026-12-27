@@ -33,7 +33,9 @@ func tuiCmd(e *Env) *cobra.Command {
 		Short: "Full-screen dashboard: status, sessions, profiles, backups, ARMY, centrala, autopilot",
 		Long: "Opens a navigable terminal UI over the same data as `agentic status`.\n" +
 			"Keys: tab/shift+tab or 1-9 switch tabs, / filters, : opens the command palette,\n" +
-			"r refreshes, ? shows help, q quits. Bare `agentic` on a terminal opens it too.",
+			"r refreshes, ? or F1 shows help, q quits. Bare `agentic` on a terminal opens it too.\n" +
+			"F-key sections (from any tab; again or esc returns): F2 autopilots + budget + regulator + lanes,\n" +
+			"F3 permissions (centrala perm, u = undo), F4 discovery (harnesses, wrapi drivers, providers, models).",
 		Example: "  agentic tui\n  agentic tui --refresh 10s --root ~/code/x",
 		Args:    cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -70,29 +71,7 @@ func (s *statusScreen) View(r *state.Report, w, h int) string {
 			continue
 		}
 		shown++
-		fmt.Fprintf(&b, "%s  %s", st.Bold.Render(fmt.Sprintf("%-8s", p.Provider)), badge(s, p.State))
-		if p.Source != "" {
-			fmt.Fprintf(&b, "  %s", st.Dim.Render("source "+p.Source))
-		}
-		b.WriteString("\n")
-		for _, win := range p.Windows {
-			if win.Used < 0 {
-				fmt.Fprintf(&b, "  %-4s %s  %s\n", win.Name, st.Dim.Render(strings.Repeat("░", gw)), st.Dim.Render(" n/a"))
-				continue
-			}
-			fmt.Fprintf(&b, "  %-4s %s %s  %s\n", win.Name, st.Gauge(win.Used*100, -1, gw), st.Pct(win.Used*100, 101),
-				st.Dim.Render(resetText(win.ResetAt, r.At)))
-		}
-		if line := tierLine(s, p); line != "" {
-			b.WriteString("  " + line + "\n")
-		}
-		if p.Summary != "" {
-			fmt.Fprintf(&b, "  %s\n", st.Silver.Render(p.Summary))
-		}
-		if p.Err != "" {
-			fmt.Fprintf(&b, "  %s\n", st.Danger.Render(p.Err))
-		}
-		b.WriteString("\n")
+		b.WriteString(s.provider(p, r.At, gw) + "\n")
 	}
 	if shown == 0 {
 		b.WriteString(st.Dim.Render("no providers match") + "\n\n")
@@ -115,6 +94,35 @@ func (s *statusScreen) View(r *state.Report, w, h int) string {
 	}
 	for _, e := range r.Errors {
 		b.WriteString(st.Danger.Render(e) + "\n")
+	}
+	return b.String()
+}
+
+// provider is one provider block: name, state, windows as gauges, tier, summary.
+func (s *statusScreen) provider(p provider.Status, at time.Time, gw int) string {
+	st := s.env.St
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s  %s", st.Bold.Render(fmt.Sprintf("%-8s", p.Provider)), badge(s, p.State))
+	if p.Source != "" {
+		fmt.Fprintf(&b, "  %s", st.Dim.Render("source "+p.Source))
+	}
+	b.WriteString("\n")
+	for _, win := range p.Windows {
+		if win.Used < 0 {
+			fmt.Fprintf(&b, "  %-4s %s  %s\n", win.Name, st.Dim.Render(strings.Repeat("░", gw)), st.Dim.Render(" n/a"))
+			continue
+		}
+		fmt.Fprintf(&b, "  %-4s %s %s  %s\n", win.Name, st.Gauge(win.Used*100, -1, gw), st.Pct(win.Used*100, 101),
+			st.Dim.Render(resetText(win.ResetAt, at)))
+	}
+	if line := tierLine(s, p); line != "" {
+		b.WriteString("  " + line + "\n")
+	}
+	if p.Summary != "" {
+		fmt.Fprintf(&b, "  %s\n", st.Silver.Render(p.Summary))
+	}
+	if p.Err != "" {
+		fmt.Fprintf(&b, "  %s\n", st.Danger.Render(p.Err))
 	}
 	return b.String()
 }

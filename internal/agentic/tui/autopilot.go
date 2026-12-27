@@ -45,18 +45,23 @@ func (s *autopilotScreen) Keys() []Key {
 // open connects to the autopilot; it stays closed on machines that don't use
 // it, so the TUI never runs a task CLI nobody set up.
 func (s *autopilotScreen) open() bool {
-	if s.eng != nil {
-		return true
+	if s.eng == nil {
+		s.eng, s.err = openAutopilot()
 	}
-	var cfg autopilot.Config
-	if cfg, s.err = autopilot.LoadConfig(autopilot.ConfigPath()); s.err != nil {
-		return false
+	return s.eng != nil
+}
+
+// openAutopilot connects to the autopilot like `agentic autopilot` does; nil
+// without error on machines that don't use it (no state directory).
+func openAutopilot() (*autopilot.Engine, error) {
+	cfg, err := autopilot.LoadConfig(autopilot.ConfigPath())
+	if err != nil {
+		return nil, err
 	}
 	if _, err := os.Stat(cfg.StateDir); err != nil {
-		return false
+		return nil, nil
 	}
-	s.eng = autopilot.New(cfg)
-	return true
+	return autopilot.New(cfg), nil
 }
 
 // do runs an action (nil = just reload) and loads a fresh view, off the UI loop.

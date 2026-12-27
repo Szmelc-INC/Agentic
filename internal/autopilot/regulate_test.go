@@ -161,3 +161,26 @@ func TestFit(t *testing.T) {
 		}
 	}
 }
+
+func TestRegulateMaxWorkersCapsLadder(t *testing.T) {
+	c := DefaultConfig()
+	c.Limits.RegMaxWorkers = 1
+	if got := c.top(); got != 2 || Ladder[got].Max != 1 {
+		t.Fatalf("top = %d (%s), want 2 (1×HIGH)", got, levelName(got))
+	}
+	prev := RegSample{At: 10000, U5: 0.30, U7: 0.5, H7: 20, M5: 200}
+	under := RegSample{At: prev.At + 1800, U5: 0.32, U7: 0.5, H7: 20, M5: 170}
+	st := RegState{Level: 2, Window: window(prev), Last: prev}
+	if _, d := c.regulateStep(st, under, 1, 0.1); d.To != 2 || d.Why != "under target, ladder at its top" {
+		t.Fatalf("capped ladder climbed: %s", d)
+	}
+	// a level above the cap (left from an uncapped config) is pulled down to the top
+	st = RegState{Level: 4, Window: window(prev), Last: prev}
+	if _, d := c.regulateStep(st, under, 1, 0.1); d.To != 2 {
+		t.Fatalf("level above cap kept: %s", d)
+	}
+	c.Limits.RegMaxWorkers = 0
+	if got := c.top(); got != len(Ladder)-1 {
+		t.Fatalf("uncapped top = %d", got)
+	}
+}
