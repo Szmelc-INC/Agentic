@@ -28,6 +28,7 @@ package autopilot
 //	ratings.tsv   driver metric value n  (value = EMA in -10..10)
 //	counts.tsv    driver requests errors
 //	errors.jsonl  one WrapiError per error line seen in a run log
+//	runtimes.tsv, penalty.tsv, calib.*, timeout, patience  calibration (calibrate.go)
 //	max, stopped, fastfail, review.claude (the next daily review runs on Claude)
 
 import (
@@ -195,6 +196,7 @@ func (e *Engine) laneTick(ctx context.Context, tasks []Task) {
 	rows := e.laneRuns()
 	ds := sync.OnceValues(func() ([]WrapiDriver, error) { return e.Wrapi.Drivers(ctx) }) // once per tick
 	rows, ended := e.reconcile(ctx, rows, tasks, ds)
+	e.calibrate(ctx, rows) // new journal entries and ended runs → driver penalties, timeout, patience
 	// A claim without a run on record (crash between start and bookkeeping) goes back to the queue.
 	for _, t := range tasks {
 		if t.Kind == "task" && t.Status == "doing" && t.Assignee == e.Cfg.Wrapi.Assignee && !activeRun(rows, t.ID) && !ended[t.ID] &&
@@ -277,7 +279,7 @@ func (e *Engine) laneStart(ctx context.Context, rows []laneRun, t Task, tasks []
 		err = e.Wrapi.Prepare(ctx, ws)
 	}
 	if err == nil {
-		run, err = e.Wrapi.Start(ctx, WrapiStart{Dir: ws.Dir, Driver: driver, Brief: brief, Steps: w.Steps, Timeout: w.Timeout, Patience: w.Patience})
+		run, err = e.Wrapi.Start(ctx, WrapiStart{Dir: ws.Dir, Driver: driver, Brief: brief, Steps: w.Steps, Timeout: e.LaneTimeout(), Patience: e.LanePatience()})
 	}
 	if err != nil {
 		e.St.Log("wrapi start FAILED %s on %s: %v", t.ID, driver, err)
@@ -334,8 +336,8 @@ func (e *Engine) reconcile(ctx context.Context, rows []laneRun, tasks []Task, ds
 			continue
 		case x.Status == "running" && concrete(r.Driver):
 			line, ok := e.laneWaiting(ctx, r.Run)
-			if !ok {
-				continue
+			if !ok || infraRe.MatchString(line) {
+				continue // a wait for the local wrapi serve is no site's fault: --patience handles it
 			}
 			if err := e.Wrapi.Stop(ctx, r.Run); err != nil {
 				e.St.Log("wrapi stop FAILED %s run=%s: %v", r.Task, r.Run, err)
@@ -374,7 +376,7 @@ func (e *Engine) owned(t Task) bool {
 func (e *Engine) laneDone(ctx context.Context, r laneRun, x WrapiRun, t Task) laneRun {
 	r.Status = "done"
 	drv := r.driverOf(x)
-	e.journal(ctx, r, drv)
+	e.bookRuntime(r, drv, "done", e.journal(ctx, r, drv))
 	mins := float64(e.St.Now().Unix()-r.Started) / 60
 	e.rate(drv, "reliability", 6, "auto: done")
 	e.rate(drv, "speed", 10-20*math.Min(1, mins/60), fmt.Sprintf("auto: %.0f min", mins))
@@ -424,7 +426,7 @@ func (e *Engine) laneFail(ctx context.Context, rows []laneRun, i int, x WrapiRun
 	r := rows[i]
 	drv := r.driverOf(x)
 	e.count(drv, 0, 1)
-	e.journal(ctx, r, drv)
+	e.bookRuntime(r, drv, runStatus(x), e.journal(ctx, r, drv))
 	e.rate(drv, "reliability", -6, "auto: "+x.Status)
 	next := r.Attempt + 1
 	if x.Status != "stalled" && e.St.Now().Unix()-r.Started < laneFastS {
@@ -505,7 +507,8 @@ func concrete(d string) bool {
 // pickDriver is the driver for the next run of task id, "" if none is free.
 // Candidates: score >= min_score, no cooldown, not excluded, not the local
 // lane's driver, held by no active run. Order: wrapi_lane.driver first when it
-// is concrete, then rank score + 2 × our overall rating (-10..10), then name.
+// is concrete, then rank score + 2 × our overall rating (-10..10) − the site's
+// calibration penalty (0..10, recent site errors), then name.
 // Drivers this task's cycle has not used come first; used ones only when no
 // other is free. An active run on pool/auto/a list may sit on any driver: then
 // none is free (never pool twice, never pool next to a concrete run).
@@ -543,7 +546,8 @@ func (e *Engine) pickDriver(rows []laneRun, id string, ds driversFn) string {
 	if len(free) == 0 {
 		return ""
 	}
-	key := func(d WrapiDriver) float64 { return d.Score + 2*overall[d.Site] }
+	pen := e.penalties() // calibrate.go
+	key := func(d WrapiDriver) float64 { return d.Score + 2*overall[d.Site] - math.Min(penaltyMax, 2*pen[d.Site]) }
 	b := func(x bool) int {
 		if x {
 			return 1
@@ -620,13 +624,15 @@ func (e *Engine) reviewFiles(tasks []Task) map[string]string {
 		"ratings.txt": RenderRatings(e.Ratings())}
 }
 
-// journal appends the error lines of a run log, with their context, to errors.jsonl.
-func (e *Engine) journal(ctx context.Context, r laneRun, drv string) {
+// journal appends the error lines of a run log, with their context, to
+// errors.jsonl; waited is how long the run waited for an unreachable wrapi serve.
+func (e *Engine) journal(ctx context.Context, r laneRun, drv string) (waited float64) {
 	lines, err := e.Wrapi.Log(ctx, r.Run, laneLogLines)
 	if err != nil {
 		e.St.Log("wrapi log %s FAILED: %v", r.Run, err)
-		return
+		return 0
 	}
+	waited = infraWait(lines)
 	evs, err := e.Wrapi.Events(ctx, r.Run, laneLogLines)
 	if err != nil {
 		e.St.Log("wrapi log --json %s FAILED: %v", r.Run, err)
@@ -641,7 +647,7 @@ func (e *Engine) journal(ctx context.Context, r laneRun, drv string) {
 		}
 	}
 	if len(idx) == 0 {
-		return
+		return waited
 	}
 	var out strings.Builder
 	for k, i := range idx {
@@ -666,6 +672,7 @@ func (e *Engine) journal(ctx context.Context, r laneRun, drv string) {
 			e.St.Log("wrapi errors.jsonl FAILED: %v", err)
 		}
 	}
+	return waited
 }
 
 // laneErrLine tells whether line i of a run log is an error. With the events

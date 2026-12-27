@@ -39,13 +39,13 @@ func apWrapi(e *Env) *cobra.Command {
 			"failed one retries on the best ranked driver not used yet, after 3 runs Claude takes the task.\n" +
 			"Without a subcommand it prints the lane status (docs/agentic-autopilot.md, \"WrAPI lane\").",
 		Example: "  agentic autopilot wrapi\n  agentic autopilot wrapi rate mercury quality 7 \"sources check out\"\n" +
-			"  agentic autopilot wrapi errors -n 5 --driver mercury\n  agentic autopilot wrapi clean T-0042",
+			"  agentic autopilot wrapi errors -n 5 --driver mercury\n  agentic autopilot wrapi calibrate\n  agentic autopilot wrapi clean T-0042",
 		Args: cobra.NoArgs,
 		RunE: status,
 	}
 	cmd.AddCommand(
 		&cobra.Command{Use: "status", Short: "Lane runs, queue and the best rated drivers", Args: cobra.NoArgs, RunE: status},
-		apWrapiRatings(e), apWrapiErrors(e), apWrapiRate(e), apWrapiClean(e),
+		apWrapiRatings(e), apWrapiErrors(e), apWrapiCalibrate(e), apWrapiRate(e), apWrapiClean(e),
 		&cobra.Command{Use: "stop", Short: "Pause the lane (running runs finish)", Args: cobra.NoArgs,
 			RunE: withAutopilot(func(_ *cobra.Command, ap *autopilot.Engine, _ []string) error {
 				if err := ap.SetLane(false); err != nil {
@@ -115,6 +115,39 @@ func apWrapiErrors(e *Env) *cobra.Command {
 	}
 	cmd.Flags().IntVarP(&n, "n", "n", 20, "number of entries")
 	cmd.Flags().StringVar(&drv, "driver", "", "only this driver")
+	return cmd
+}
+
+func apWrapiCalibrate(e *Env) *cobra.Command {
+	var apply, reset bool
+	cmd := &cobra.Command{
+		Use:   "calibrate",
+		Short: "Patterns of the error journal and the calibrated timeout, patience and driver penalties",
+		Long: "Every lane tick runs one calibration step: site errors of the journal become driver penalties,\n" +
+			"ended runs move --timeout and --patience of new runs (bounded, deadband, alarm on reversals).\n" +
+			"Without flags this only reports (docs/agentic-autopilot.md, \"Calibration\").",
+		Args: cobra.NoArgs,
+		RunE: withAutopilot(func(c *cobra.Command, ap *autopilot.Engine, _ []string) error {
+			if reset {
+				if err := ap.ResetCalibration(); err != nil {
+					return err
+				}
+			}
+			if apply {
+				if err := ap.CalibrateNow(c.Context()); err != nil {
+					return err
+				}
+			}
+			r := ap.Calibration()
+			if e.JSON {
+				return e.PrintJSON(r)
+			}
+			_, err := io.WriteString(e.Out, autopilot.RenderCalibration(r))
+			return err
+		}),
+	}
+	cmd.Flags().BoolVar(&apply, "apply", false, "run one calibration step now (as the tick does)")
+	cmd.Flags().BoolVar(&reset, "reset", false, "drop the calibrated values: config timeout/patience, no penalties")
 	return cmd
 }
 

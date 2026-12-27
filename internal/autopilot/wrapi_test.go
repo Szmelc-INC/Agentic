@@ -677,6 +677,11 @@ func TestLaneStallSwitchesDriver(t *testing.T) {
 	if len(w.stopped) != 0 || len(w.starts) != 0 {
 		t.Fatalf("an error in the work is no stall: stopped %v", w.stopped)
 	}
+	w.logs["r1"] = append(w.logs["r1"], `09:40:30 step 4 waiting 30s: Post "http://127.0.0.1:8787/v1/ask": dial tcp 127.0.0.1:8787: connect: connection refused`)
+	e.laneTick(context.Background(), rt.tasks)
+	if len(w.stopped) != 0 {
+		t.Fatalf("a wait for the local wrapi serve is no stall (patience handles it): stopped %v", w.stopped)
+	}
 	w.logs["r1"] = append(w.logs["r1"], "09:41:00 step 4 waiting 1m4s: mercury: rate limited (429)", "")
 	e.laneTick(context.Background(), rt.tasks)
 	if !slices.Equal(w.stopped, []string{"r1"}) || !slices.Equal(startDrivers(w), []string{"ecosia"}) {
