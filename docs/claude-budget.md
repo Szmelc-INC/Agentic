@@ -9,6 +9,7 @@ claude-budget now           # 5h/7d %, reset countdowns, burn rates, projection,
 claude-budget plan          # MAX|HIGH|NORMAL|SLOW|LEAN|PAUSE, agent cap, effort shift
 claude-budget route [JOB]   # who does a job now: Claude, a szr route, WRAPI, or wait
 claude-budget history -d 3  # aligned table + 7d sparkline (snapshots)
+claude-budget events        # free resets and limit changes (promos) found in the history
 claude-budget watch         # one alert check (systemd timer)
 claude-budget eco-hint      # one line for scripts/skills: LEAN | OK | UNKNOWN
 claude-budget tui           # live dashboard
@@ -44,6 +45,27 @@ percentages), never writes the credentials file and never uses the refresh
 token: refreshing would rotate it under Claude Code. An expired token is an
 error, so `auto` falls through to the probe until Claude Code refreshes it.
 Use `--source probe` (or `"source": "probe"`) to never touch the credentials.
+
+## events
+
+Every live endpoint reading is appended to `oauth-samples.jsonl` (percentages
+and reset times only; `oauth-keys.json` keeps the key names of the response, so
+a new field shows up). The detector reads them and fills holes over 30 minutes
+with statusline samples:
+
+- **free reset**: usage drops by 5 pp or more, or `resets_at` moves, while the
+  known reset is still over an hour ahead, and a second reading of the same
+  source agrees. A 7d reset may keep its `resets_at` (2026-12-25 did).
+- **limits changed**: r = Δu7/Δu5 (the 7d share of one full 5h window, baseline
+  0.125) leaves the ×1.5 band in two pooled chunks in a row; the way back to
+  the baseline is an event too.
+
+`watch` logs new events to `events.jsonl`, announces each once (the first run
+only seeds the log), re-arms the 7d thresholds after a free 7d reset, and
+publishes the measured r in `regime.json`.
+
+Blind spot: a promo that scales both windows by the same factor leaves r
+unchanged, so usage readings alone cannot show it.
 
 ## plan
 
@@ -196,6 +218,7 @@ limits; set `"source": "snapshots"` in the config if you do not want that.
 | config | `$XDG_CONFIG_HOME/claude-budget/config.json` (`~/.config/...`) |
 | snapshots | `$XDG_DATA_HOME/claude-budget/snapshots.jsonl` (`~/.local/share/...`) |
 | watch state | `$XDG_DATA_HOME/claude-budget/watch-state.json` |
+| endpoint samples, event log, measured ratio | `$XDG_DATA_HOME/claude-budget/{oauth-samples.jsonl,events.jsonl,regime.json}` |
 | probe cache | `$XDG_CACHE_HOME/claude-budget/probe.json` (`~/.cache/...`) |
 
 Upgrading from szmelc-budget: while a new file does not exist, the old one is

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -124,7 +125,8 @@ func watchCmd(e *env) *cobra.Command {
 		Short: "One alert check (for the systemd timer): thresholds, run-out, reset",
 		Long: "Checks once and sends alerts (Discord webhook or notify_cmd) when the 7d window crosses a threshold\n" +
 			"(default 50/75/90%), when the projection runs out before the reset, and when the\n" +
-			"window resets. Each alert fires once per window (state in watch-state.json).",
+			"window resets. Each alert fires once per window (state in watch-state.json).\n" +
+			"Also reports free resets and limit changes once each (see: claude-budget events).",
 		Example: "  claude-budget watch --dry-run",
 		Args:    cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
@@ -138,7 +140,14 @@ func watchCmd(e *env) *cobra.Command {
 				return err
 			}
 			alerts, next := alert.Evaluate(st, prev, e.cfg.Rules())
-			var failed int
+			alerts = slices.DeleteFunc(alerts, func(a alert.Alert) bool {
+				return a.ID == "reset" && now.Unix() < prev.Window // early: the free_reset event reports it
+			})
+			evFailed, err := e.watchEvents(now, &next, dry)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "events:", err)
+			}
+			failed := evFailed
 			for _, a := range alerts {
 				tag := fmt.Sprintf("[%s]", a.Severity)
 				if a.Ping {
@@ -167,6 +176,7 @@ func watchCmd(e *env) *cobra.Command {
 				return err
 			}
 			autoPrune(e.cfg.Snapshots)
+			autoPrune(config.OAuthSamplesPath())
 			if failed > 0 {
 				return fmt.Errorf("%d alert(s) not delivered, will retry", failed)
 			}

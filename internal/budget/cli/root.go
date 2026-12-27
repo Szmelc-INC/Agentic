@@ -77,7 +77,8 @@ func (e *env) probeTTL() time.Duration {
 func (e *env) oauth() *source.OAuthSource {
 	ttl := time.Duration(e.cfg.OAuthCacheS) * time.Second
 	return &source.OAuthSource{Creds: e.cfg.OAuthCreds, URL: e.usageURL,
-		Cache: filepath.Join(config.CacheDir(), "oauth.json"), TTL: ttl}
+		Cache: filepath.Join(config.CacheDir(), "oauth.json"), TTL: ttl,
+		Samples: config.OAuthSamplesPath(), Keys: filepath.Join(config.DataDir(), "oauth-keys.json")}
 }
 
 // liveSource is the live part of the chain: oauth, probe, or (auto) oauth
@@ -201,7 +202,7 @@ func NewRoot() *cobra.Command {
 		return source.Names, cobra.ShellCompDirectiveNoFileComp
 	})
 
-	root.AddCommand(nowCmd(e), historyCmd(e), watchCmd(e), ecoCmd(e), planCmd(e), routeCmd(e), tuiCmd(e), pruneCmd(e), configCmd(e))
+	root.AddCommand(nowCmd(e), historyCmd(e), watchCmd(e), ecoCmd(e), planCmd(e), routeCmd(e), eventsCmd(e), tuiCmd(e), pruneCmd(e), configCmd(e))
 	ui.StyleHelp(root)
 	return root
 }

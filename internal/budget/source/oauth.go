@@ -44,6 +44,8 @@ type OAuthSource struct {
 	TTL     time.Duration // cache lifetime
 	Timeout time.Duration // request timeout (default 10s)
 	Client  *http.Client  // nil = http.DefaultClient
+	Samples string        // append every live reading here (JSONL, "" = off)
+	Keys    string        // response key names (no values) kept here ("" = off)
 }
 
 // Name implements Source.
@@ -136,6 +138,7 @@ func (o *OAuthSource) Read(ctx context.Context, now time.Time, fresh bool) (calc
 	if err != nil {
 		return r, err
 	}
+	_ = Record(body, now, o.Samples, o.Keys)
 	if o.Cache != "" {
 		_ = writeCache(o.Cache, r)
 	}
