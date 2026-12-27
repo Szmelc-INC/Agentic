@@ -40,7 +40,8 @@ func (s *Source) Name() string { return Name }
 func Chain(c config.Config) source.Source {
 	snaps := &source.SnapshotSource{Path: c.Snapshots, Params: c.Params()}
 	oauth := &source.OAuthSource{Creds: c.OAuthCreds, Cache: filepath.Join(config.CacheDir(), "oauth.json"),
-		TTL: time.Duration(c.OAuthCacheS) * time.Second}
+		TTL:     time.Duration(c.OAuthCacheS) * time.Second,
+		Samples: config.OAuthSamplesPath(), Keys: filepath.Join(config.DataDir(), "oauth-keys.json")}
 	probe := &source.ProbeSource{Cmd: c.ClaudeCmd, Dir: filepath.Dir(config.CacheDir()), Cache: c.ProbeCache,
 		TTL: c.ProbeTTL()}
 	switch c.Source {

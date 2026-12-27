@@ -130,13 +130,18 @@ func readCache(path string, ttl time.Duration, now time.Time, defSrc string) (ca
 		U7: c.U7, R7: time.Unix(c.R7, 0)}, true
 }
 
-// writeCache writes r to path atomically (temp file + rename).
+// writeCache writes r to path atomically.
 func writeCache(path string, r calc.Reading) error {
 	b, err := json.Marshal(cacheEntry{Src: r.Src, T: float64(r.At.UnixNano()) / 1e9,
 		U5: r.U5, R5: r.R5.Unix(), U7: r.U7, R7: r.R7.Unix()})
 	if err != nil {
 		return err
 	}
+	return writeAtomic(path, b)
+}
+
+// writeAtomic writes b to path (temp file + rename).
+func writeAtomic(path string, b []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}

@@ -25,13 +25,21 @@ packages).
 
 | `--source` | what | cost | accuracy |
 |---|---|---|---|
-| `oauth` | `GET https://api.anthropic.com/api/oauth/usage` (header `anthropic-beta: oauth-2025-04-20`) with the Claude Code OAuth access token from `$CLAUDE_CONFIG_DIR/.credentials.json` or `~/.claude/.credentials.json` (`oauth_credentials` overrides) | free (no tokens), cached `oauth_cache_s` (60 s) in `~/.cache/claude-budget/oauth.json` | live, exact (`utilization_precise`) |
+| `oauth` | `GET https://api.anthropic.com/api/oauth/usage` (header `anthropic-beta: oauth-2025-04-20`) with the Claude Code OAuth access token from `$CLAUDE_CONFIG_DIR/.credentials.json` or `~/.claude/.credentials.json` (`oauth_credentials` overrides) | free (no tokens), cached `oauth_cache_s` (180 s, at least 170) in `~/.cache/claude-budget/oauth.json` | live, exact (`utilization_precise`) |
 | `probe` | one tiny live request: `claude -p ok --model haiku --output-format stream-json --verbose --tools "" --setting-sources "" --no-session-persistence`, run in `~/.cache`; the `rate_limit_event` line carries both windows | one haiku call, cached `probe_cache_s` (300 s) in `~/.cache/claude-budget/probe.json` | live |
 | `snapshots` | samples the statusline hook ([`harnesses/claude-code/budget-hook`](../harnesses/claude-code/budget-hook)) records | free | lags; only moves while a Claude Code UI is open, undercounts other sessions and claude.ai |
 | `auto` (default) | oauth, then probe, then snapshots | | |
 | `free` | oauth, then snapshots; never spends tokens (the systemd timer uses it) | free | |
 
-`--fresh` skips the oauth and probe caches. The cache is written atomically (temp file +
+`--fresh` skips the probe cache and shortens the oauth one to 170 s. The usage
+endpoint allows about 30 reads per clock hour (measured 2026-12-27), so requests
+stay at least 170 s apart (about 20 per hour) whoever asks. After an HTTP 429
+nothing is sent until `Retry-After`, or for 2, 4, 8, then 16 min
+(`~/.cache/claude-budget/oauth-backoff.json`; the next good reading removes it).
+Meanwhile the last good reading is used while it is under 5 min old; after that
+`auto` goes on to the probe, which then keeps its cache even with `--fresh`.
+
+The cache is written atomically (temp file +
 rename) and has the same shape as the older `budget-plan` prototype's cache.
 
 `now`, `eco-hint`, `watch` and `tui` use the snapshot history for burn rates
