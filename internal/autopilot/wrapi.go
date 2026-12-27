@@ -81,16 +81,27 @@ type laneRun struct {
 }
 
 // WrapiError is one entry of errors.jsonl. Before and after are the log lines
-// around the error, up to the neighbouring errors (40 at most each).
+// around the error, up to the neighbouring errors (40 at most each). TS is when
+// the error happened; Command is the action that failed, for a failed result.
 type WrapiError struct {
 	TS      string   `json:"ts"`
 	Run     string   `json:"run"`
 	Task    string   `json:"task"`
 	Driver  string   `json:"driver"`
 	Error   string   `json:"error"`
+	Command string   `json:"command,omitempty"`
 	Before  []string `json:"before"`
 	After   []string `json:"after"`
 	Attempt int      `json:"attempt"`
+}
+
+// Line is the error and the command it came from, on one line.
+func (x WrapiError) Line() string {
+	s := strings.TrimSpace(x.Error)
+	if x.Command != "" {
+		s += " ← " + clip(x.Command, 160)
+	}
+	return s
 }
 
 // takes reports whether a queue task belongs to the lane: one of the exact
@@ -621,6 +632,16 @@ func (e *Engine) journal(ctx context.Context, r laneRun, drv string) {
 			idx = append(idx, i)
 		}
 	}
+	if len(idx) == 0 {
+		return
+	}
+	evs, err := e.Wrapi.Events(ctx, r.Run, laneLogLines)
+	if err != nil {
+		e.St.Log("wrapi log --json %s FAILED: %v", r.Run, err)
+	}
+	if len(evs) != len(lines) { // no exact times: those of the text lines
+		evs = nil
+	}
 	var out strings.Builder
 	for k, i := range idx {
 		prev, next := -1, len(lines)
@@ -631,8 +652,11 @@ func (e *Engine) journal(ctx context.Context, r laneRun, drv string) {
 			next = idx[k+1]
 		}
 		before, after := lines[prev+1:i], lines[i+1:next]
-		ent := WrapiError{TS: logTime(lines[i], e.St.Now()), Run: r.Run, Task: r.Task, Driver: drv, Error: lines[i],
+		ent := WrapiError{TS: lineTime(lines[:i+1], e.St.Now()), Run: r.Run, Task: r.Task, Driver: drv, Error: lines[i],
 			Before: slices.Clone(before[max(0, len(before)-40):]), After: slices.Clone(after[:min(40, len(after))]), Attempt: r.Attempt}
+		if evs != nil {
+			ent.TS, ent.Command = evs[i].Time.In(e.St.Now().Location()).Format(time.RFC3339), failedCommand(evs[:i+1])
+		}
 		b, _ := json.Marshal(ent)
 		out.Write(append(b, '\n'))
 	}
@@ -643,18 +667,50 @@ func (e *Engine) journal(ctx context.Context, r laneRun, drv string) {
 	}
 }
 
-// logTime reads the "MM-DD HH:MM:SS" stamp of a wrapi log line (RFC 3339), else now.
-func logTime(line string, now time.Time) string {
+// failedCommand is the action whose result is the last of evs ("" if that is no
+// result): the tool, its argument and, for a run, the command.
+func failedCommand(evs []WrapiEvent) string {
+	last := evs[len(evs)-1]
+	if last.Type != "result" {
+		return ""
+	}
+	for i := len(evs) - 2; i >= 0; i-- {
+		x := evs[i]
+		if x.Type != "action" || x.Depth != last.Depth || x.Action == nil {
+			continue
+		}
+		s := x.Action.Tool + " " + x.Action.Arg
+		if x.Action.Arg == "" || x.Action.Tool == "run" { // the body of an edit or write is file content
+			s += " " + x.Action.Body
+		}
+		return clip(s, 500)
+	}
+	return ""
+}
+
+// lineTime is the time of the last line: its own stamp, else that of the
+// nearest stamped line above (results have none), else now.
+func lineTime(lines []string, now time.Time) string {
+	for i := len(lines) - 1; i >= 0; i-- {
+		if t, ok := logTime(lines[i], now); ok {
+			return t
+		}
+	}
+	return now.Format(time.RFC3339)
+}
+
+// logTime reads the "MM-DD HH:MM:SS" stamp of a wrapi log line (RFC 3339).
+func logTime(line string, now time.Time) (string, bool) {
 	if len(line) >= 14 {
 		if t, err := time.ParseInLocation("01-02 15:04:05", line[:14], now.Location()); err == nil {
 			t = t.AddDate(now.Year(), 0, 0)
 			if t.After(now.Add(24 * time.Hour)) { // December log read in January
 				t = t.AddDate(-1, 0, 0)
 			}
-			return t.Format(time.RFC3339)
+			return t.Format(time.RFC3339), true
 		}
 	}
-	return now.Format(time.RFC3339)
+	return "", false
 }
 
 // Rating is one driver's line of `autopilot wrapi ratings`.

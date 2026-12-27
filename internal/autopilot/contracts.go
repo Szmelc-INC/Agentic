@@ -19,6 +19,7 @@ package autopilot
 
 import (
 	"context"
+	"time"
 
 	"github.com/Szmelc-INC/Agentic/internal/budget/plan"
 )
@@ -113,6 +114,18 @@ type WrapiStart struct {
 	Steps                                 int
 }
 
+// WrapiEvent is one entry of a run log in its exact form (`wrapi agent log --json`).
+type WrapiEvent struct {
+	Time   time.Time `json:"time"`
+	Type   string    `json:"type"`
+	Depth  int       `json:"depth"` // of a helper
+	Action *struct {
+		Tool string `json:"tool"`
+		Arg  string `json:"arg"`
+		Body string `json:"body"`
+	} `json:"action"`
+}
+
 // WrapiAgents runs the WrAPI lane. The runs are sandboxed by WrAPI (only Dir is
 // writable, no network); every task update is done by the engine.
 type WrapiAgents interface {
@@ -120,6 +133,7 @@ type WrapiAgents interface {
 	Start(ctx context.Context, s WrapiStart) (run string, err error)
 	Runs(ctx context.Context) ([]WrapiRun, error)
 	Log(ctx context.Context, run string, n int) ([]string, error)
+	Events(ctx context.Context, run string, n int) ([]WrapiEvent, error) // the same entries as Log, one per line
 	Drivers(ctx context.Context) ([]WrapiDriver, error)
 	Stop(ctx context.Context, run string) error    // a run whose driver refuses (it moves to another)
 	Remove(ctx context.Context, w Workspace) error // only after a review

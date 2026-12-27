@@ -217,7 +217,8 @@ and falls as fast as any other; `value += α·(score − value)`. Only single si
 lists are skipped by the lane and refused by `wrapi rate`. **Error journal** (`wrapi/errors.jsonl`,
 `autopilot wrapi errors`): every line of an ended run's log matching
 `error|timeout|timed out|refused|failed|not submitted|rate.?limit|captcha`, with the log lines before and after it up to
-the neighbouring errors (40 at most each), for calibration.
+the neighbouring errors (40 at most each), for calibration. `ts` is the time of the error itself (from `wrapi agent log
+--json`; without it, the stamp of the step), `command` the action that failed.
 
 This replaces the bash tracer `wrapi-army` (branch `army-orchestrator`, `army/SPEC.md`); the semantics are SPEC's, the
 lane tags and the review role are newer decisions.

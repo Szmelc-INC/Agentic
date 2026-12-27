@@ -2,6 +2,7 @@ package autopilot
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -47,6 +48,7 @@ type fakeWrapi struct {
 	starts   []WrapiStart
 	runs     []WrapiRun
 	logs     map[string][]string
+	events   map[string][]WrapiEvent
 	drivers  []WrapiDriver
 	startErr error
 	removed  []string
@@ -67,6 +69,9 @@ func (f *fakeWrapi) Start(_ context.Context, s WrapiStart) (string, error) {
 func (f *fakeWrapi) Runs(context.Context) ([]WrapiRun, error) { return f.runs, nil }
 func (f *fakeWrapi) Log(_ context.Context, id string, _ int) ([]string, error) {
 	return f.logs[id], nil
+}
+func (f *fakeWrapi) Events(_ context.Context, id string, _ int) ([]WrapiEvent, error) {
+	return f.events[id], nil
 }
 func (f *fakeWrapi) Drivers(context.Context) ([]WrapiDriver, error) { return f.drivers, nil }
 func (f *fakeWrapi) Stop(_ context.Context, id string) error {
@@ -262,6 +267,34 @@ func TestLaneDone(t *testing.T) {
 	es := e.LaneErrors(10, "")
 	if len(es) != 1 || es[0].Driver != "mercury" || len(es[0].Before) != 1 || len(es[0].After) != 1 || !strings.HasSuffix(es[0].TS[:19], "12-26T14:00:02") {
 		t.Errorf("journal %+v", es)
+	}
+}
+
+func TestJournalTimeAndCommand(t *testing.T) {
+	e, _, _, w := laneEngine(t, at("HIGH", 0, 0.1, 0.5))
+	w.logs["r1"] = []string{"12-26 22:51:46   7 run make", "      FAILED: exit code 2", "12-26 22:52:00   8 edit a.go", "        FAILED: no match"}
+	e.journal(context.Background(), laneRun{Run: "r1"}, "mercury")
+	es := e.LaneErrors(10, "")
+	if len(es) != 2 || !strings.HasSuffix(es[0].TS[:19], "12-26T22:51:46") || !strings.HasSuffix(es[1].TS[:19], "12-26T22:52:00") {
+		t.Fatalf("without events %+v", es)
+	}
+	var evs []WrapiEvent
+	now := e.St.Now()
+	for i, s := range []string{`{"type":"action","action":{"tool":"run","body":"cd x\nmake check"}}`, `{"type":"result"}`,
+		`{"type":"action","action":{"tool":"edit","arg":"a.go","body":"old text"}}`, `{"type":"result"}`} {
+		var x WrapiEvent
+		if err := json.Unmarshal([]byte(s), &x); err != nil {
+			t.Fatal(err)
+		}
+		x.Time = now.Add(time.Duration(i-10) * time.Minute)
+		evs = append(evs, x)
+	}
+	w.events = map[string][]WrapiEvent{"r1": evs}
+	e.journal(context.Background(), laneRun{Run: "r1"}, "mercury")
+	es = e.LaneErrors(2, "")
+	if es[0].TS != evs[1].Time.Format(time.RFC3339) || es[1].TS != evs[3].Time.Format(time.RFC3339) ||
+		es[0].Command != "run cd x make check" || es[1].Command != "edit a.go" || es[0].Line() != "FAILED: exit code 2 ← run cd x make check" {
+		t.Errorf("with events %+v", es)
 	}
 }
 
