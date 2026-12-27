@@ -268,6 +268,7 @@ func (e *Engine) UsePath() {
 // The brief goes on stdin: with a `--` in its argv `wrapi agent` runs in the
 // foreground and takes the flags as task text.
 //
+//	wrapi agent resume --bg --timeout T --patience P --driver D RUN
 //	wrapi agent ps --json · wrapi agent log RUN -n N · wrapi drivers --rank --json
 //
 // Never --net, --ro or --runner: the run stays in WrAPI's sandbox with only DIR writable.
@@ -378,6 +379,13 @@ func (w CLIWrapi) Drivers(ctx context.Context) ([]WrapiDriver, error) {
 // Stop implements WrapiAgents.
 func (w CLIWrapi) Stop(ctx context.Context, id string) error {
 	_, err := run(ctx, nil, w.Cmd, "agent", "stop", "--no-color", id)
+	return err
+}
+
+// Resume implements WrapiAgents (Dir, Brief and Steps are the run's own).
+func (w CLIWrapi) Resume(ctx context.Context, id string, s WrapiStart) error {
+	_, err := run(ctx, nil, w.Cmd, "agent", "resume", "--no-color", "--bg", "--timeout", s.Timeout, "--patience", s.Patience,
+		"--driver", s.Driver, id)
 	return err
 }
 
@@ -542,6 +550,11 @@ func (d dryWrapi) Prepare(_ context.Context, ws Workspace) error {
 func (d dryWrapi) Start(_ context.Context, s WrapiStart) (string, error) {
 	fmt.Fprintf(d.w, "wrapi   start driver=%s dir=%s brief=%d chars\n", s.Driver, s.Dir, len(s.Brief))
 	return "dry-run", nil
+}
+
+func (d dryWrapi) Resume(_ context.Context, id string, s WrapiStart) error {
+	fmt.Fprintf(d.w, "wrapi   resume %s driver=%s\n", id, s.Driver)
+	return nil
 }
 
 func (d dryWrapi) Remove(_ context.Context, ws Workspace) error {

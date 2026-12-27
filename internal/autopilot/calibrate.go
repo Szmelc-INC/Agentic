@@ -285,9 +285,9 @@ func (e *Engine) calibrate(ctx context.Context, rows []laneRun) {
 
 // ingest books the site errors of new journal entries and watches for infra outages.
 func (e *Engine) ingest(ctx context.Context, rows []laneRun, es []WrapiError) {
-	failed := map[string]bool{}
+	failed := map[[2]string]bool{} // by run and driver: a run moved to another driver keeps its id
 	for _, r := range rows {
-		failed[r.Run] = r.Status == "failed" || r.Status == "fastfail" || r.Status == "handed"
+		failed[[2]string{r.Run, r.Driver}] = r.Status == "failed" || r.Status == "fastfail" || r.Status == "handed"
 	}
 	pen := e.penalties()
 	booked, seen := map[string]int{}, map[string]bool{}
@@ -302,7 +302,7 @@ func (e *Engine) ingest(ctx context.Context, rows []laneRun, es []WrapiError) {
 			if s := errSite(x); s != "" {
 				pen[s] += math.Exp2(-max(0, now.Sub(at).Seconds()) / penaltyHalfS) // as old as the error, not the ingestion
 				// counts.tsv is errors per request (one per run): at most one per run, none for a failed run (laneFail booked it)
-				if !failed[x.Run] && s == x.Driver && !seen[x.Run] {
+				if !failed[[2]string{x.Run, x.Driver}] && s == x.Driver && !seen[x.Run] {
 					booked[s]++
 					seen[x.Run] = true
 				}

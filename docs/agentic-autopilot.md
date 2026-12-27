@@ -174,6 +174,7 @@ WrAPI agents are less trusted than Claude, so the lane isolates them and never l
 
 - **Fresh dir per run**: `<out_dir>/<ID>/<attempt>-<epoch>/`, new and empty. A task whose body has a `repo: PATH` line
   gets a new worktree `<worktree_dir>/<ID>-<attempt>` on branch `wrapi/<ID>-<attempt>` from `origin/main` instead.
+  A run moved to another driver keeps its id and dir.
 - `wrapi agent start --json --steps 0 --timeout 1h --patience 10m --driver D -C DIR -` with the brief on stdin (a `--`
   in the argv would make `wrapi agent` run in the foreground with the flags as task text): never `--net`, `--ro`
   or `--runner`, so the run stays in WrAPI's bubblewrap sandbox (only DIR writable, no network, no home, `.git`
@@ -199,7 +200,7 @@ are claimed (`status=doing assignee=wrapi`) and started up to the cap.
 |---|---|
 | `done` | log `wrapi RUN done on D: <text> — out: DIR` (or worktree + branch), then `status=todo assignee=`, lane tags removed, `verify` + `via-wrapi-done` added (+ `verify-diff` for a worktree). Auto-rating: reliability +6, speed `10 − 20·min(1, min/60)` |
 | `running`, but the last line of its log is a wait (`waiting 1m4s: …`: its driver refuses or is down) | `wrapi agent stop RUN`, then as `failed` in the same tick (an attempt, never a fast failure). Only for concrete drivers: `pool` runs fail over inside WrAPI |
-| `failed`, `stopped`, `interrupted`, gone from `ps` | errors +1, reliability −6; attempt < `attempts` → start again at once, in the same tick, on the next free driver (see the pick above); none free → back to the queue. The last attempt failed → `status=todo assignee=`, lane tags removed, log `lane: wrapi failed N× → claude` |
+| `failed`, `stopped`, `interrupted`, gone from `ps` | errors +1, reliability −6; attempt < `attempts` → at once, in the same tick, on the next free driver (see the pick above): `wrapi agent resume --bg --driver D RUN` keeps the progress; a run gone from `ps` or one that can't be resumed starts afresh; none free → back to the queue. The last attempt failed → `status=todo assignee=`, lane tags removed, log `lane: wrapi failed N× → claude` |
 | ended within 2 min, or `start` failed | a fast failure: not counted as an attempt; 3 in a row stop the lane (`wrapi/stopped`) with a notification, `autopilot wrapi start` resumes it |
 
 A `verify` task is an ordinary Claude task. Without `verify-diff` it runs as ECO at low effort: a quick plausibility
