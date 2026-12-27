@@ -191,3 +191,17 @@ func TestScheduled7dReset(t *testing.T) {
 		t.Fatalf("want no events, got %v", ev)
 	}
 }
+
+func TestStaleSessionIgnored(t *testing.T) {
+	s := usage(3, 0.8, flat(0.125), 0, 1)
+	for i := range s {
+		s[i].Src = "a"
+		if i >= 20 && i < 50 && i%2 == 0 { // idle session repeating an old reading
+			s[i].Src, s[i].U5, s[i].U7 = "b", s[5].U5, s[5].U7
+			s[i].R5, s[i].R7 = s[5].R5, s[5].R7
+		}
+	}
+	if ev := Detect(s, Config{}); len(ev) != 0 {
+		t.Fatalf("want no events, got %v", ev)
+	}
+}

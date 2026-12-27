@@ -25,13 +25,14 @@ type Sample struct {
 	At     time.Time
 	U5, U7 float64
 	R5, R7 time.Time
+	Src    string // reporting session; a statusline session repeats its last reading until it calls the API again
 }
 
 // FromSnapshots converts statusline/oauth snapshots (percent, epoch seconds).
 func FromSnapshots(in []snap.Snapshot) []Sample {
 	out := make([]Sample, 0, len(in))
 	for _, s := range in {
-		x := Sample{At: time.Unix(s.TS, 0)}
+		x := Sample{At: time.Unix(s.TS, 0), Src: s.Session}
 		if s.HasH5() {
 			x.U5, x.R5 = *s.H5/100, time.Unix(*s.H5Reset, 0)
 		}
@@ -55,12 +56,12 @@ type Event struct {
 	Kind     string    `json:"kind"`
 	Window   string    `json:"window,omitempty"`
 	At       time.Time `json:"at"`
-	Gained   float64   `json:"gained,omitempty"`    // free_reset: allowance returned (0..1)
-	OldReset time.Time `json:"old_reset,omitzero"`  // free_reset: the reset that was still ahead
-	NewReset time.Time `json:"new_reset,omitzero"`  // free_reset: reset after the event
-	Factor   float64   `json:"factor,omitempty"`    // limits_changed: r / base
-	R        float64   `json:"r,omitempty"`         // limits_changed: new Δu7/Δu5
-	Base     float64   `json:"base,omitempty"`      // limits_changed: baseline r
+	Gained   float64   `json:"gained,omitempty"`   // free_reset: allowance returned (0..1)
+	OldReset time.Time `json:"old_reset,omitzero"` // free_reset: the reset that was still ahead
+	NewReset time.Time `json:"new_reset,omitzero"` // free_reset: reset after the event
+	Factor   float64   `json:"factor,omitempty"`   // limits_changed: r / base
+	R        float64   `json:"r,omitempty"`        // limits_changed: new Δu7/Δu5
+	Base     float64   `json:"base,omitempty"`     // limits_changed: baseline r
 }
 
 // Key identifies an event across re-runs (for notify dedupe).
@@ -170,10 +171,11 @@ func absDur(d time.Duration) time.Duration {
 	return d
 }
 
-// resets finds early resets of one window. A sample is a candidate when its
-// usage fell by Drop or its resets_at moved while the previous reset was
-// still Lead ahead; Confirm samples must agree (lagging statusline samples
-// are single outliers). Samples whose reset already passed are stale.
+// resets finds early resets of one window. Statusline sessions repeat stale
+// readings, so a drop or a moved resets_at counts only when the reporting
+// source itself saw the old state (per-source change = fresh API response)
+// and Confirm samples of that source agree. The old reset must still be Lead
+// ahead. Samples whose reset already passed are stale and ignored.
 func resets(samples []Sample, w string, c Config) []Event {
 	tol := c.Tol5
 	if w == "7d" {
@@ -183,37 +185,44 @@ func resets(samples []Sample, w string, c Config) []Event {
 	var out []Event
 	var cur win
 	have := false
+	last := map[string]win{}
 	for i := 0; i < len(samples); i++ {
 		s := samples[i]
 		if !valid(s) {
 			continue
 		}
 		x := pick(s, w)
+		prev, seen := last[s.Src]
+		last[s.Src] = x
 		if !have || !s.At.Before(cur.r.Add(-tol)) { // first sample or scheduled reset passed
 			cur, have = x, true
 			continue
 		}
-		moved := !near(x.r, cur.r, tol)
-		dropped := x.u <= cur.u-c.Drop
+		if !seen {
+			continue
+		}
+		moved := !near(x.r, cur.r, tol) && !near(x.r, prev.r, tol)
+		dropped := near(x.r, prev.r, tol) && x.u <= prev.u-c.Drop && x.u <= cur.u-c.Drop
 		if !moved && !dropped {
-			cur.u = math.Max(cur.u, x.u)
+			if near(x.r, cur.r, tol) {
+				cur.u = math.Max(cur.u, x.u)
+			}
 			continue
 		}
 		if cur.r.Sub(s.At) < c.Lead { // too close to the scheduled reset to tell
 			cur = x
 			continue
 		}
-		agree, j := 1, i+1
-		for ; j < len(samples) && agree < c.Confirm; j++ {
-			if !valid(samples[j]) {
+		agree := 1
+		for j := i + 1; j < len(samples) && agree < c.Confirm; j++ {
+			if samples[j].Src != s.Src || !valid(samples[j]) {
 				continue
 			}
 			y := pick(samples[j], w)
-			if near(y.r, x.r, tol) && (moved || y.u <= cur.u-c.Drop) {
-				agree++
-			} else {
+			if !near(y.r, x.r, tol) || y.u > x.u+c.Drop/2 {
 				break
 			}
+			agree++
 		}
 		if agree < c.Confirm {
 			continue // outlier: keep cur

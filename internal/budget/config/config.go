@@ -83,6 +83,9 @@ func base(env string, fallback ...string) string {
 // ConfigDir is $XDG_CONFIG_HOME/claude-budget.
 func ConfigDir() string { return filepath.Join(base("XDG_CONFIG_HOME", ".config"), Name) }
 
+// OAuthSamplesPath is where every live usage-endpoint reading is appended.
+func OAuthSamplesPath() string { return filepath.Join(DataDir(), "oauth-samples.jsonl") }
+
 // DataDir is $XDG_DATA_HOME/claude-budget (snapshots, watch state).
 func DataDir() string { return filepath.Join(base("XDG_DATA_HOME", ".local", "share"), Name) }
 
