@@ -18,18 +18,19 @@ var PromptNames = []string{"worker", "trickle", RoleCurator, RoleRanker, RoleRev
 
 // PromptData is what a prompt template may use.
 type PromptData struct {
-	ID      string // task id (worker)
-	Mode    string // effective mode
-	Model   string
-	Effort  string
-	Self    string // command name of this tool
-	Tag     string
-	U5      string // used share of the 5h window (trickle)
-	Queue   string // "ID · prio · title" lines (trickle)
-	Title   string // task title (wrapi)
-	Body    string // task body without header, log and repo line (wrapi)
-	Repo    bool   // the run dir is a worktree of a repo (wrapi, local)
-	Private bool   // the task must not leave the machine (local)
+	ID       string // task id (worker)
+	Mode     string // effective mode
+	Model    string
+	Effort   string
+	Self     string // command name of this tool
+	Tag      string
+	Lookback string // review window since the last review, e.g. "26h" (review)
+	U5       string // used share of the 5h window (trickle)
+	Queue    string // "ID · prio · title" lines (trickle)
+	Title    string // task title (wrapi)
+	Body     string // task body without header, log and repo line (wrapi)
+	Repo     bool   // the run dir is a worktree of a repo (wrapi, local)
+	Private  bool   // the task must not leave the machine (local)
 }
 
 // PromptSource returns the template text and where it came from. An override

@@ -23,6 +23,7 @@ import (
 //	scores.tsv    ID V I C R epoch why
 //	fastfail      consecutive fast failures
 //	curator.last  mtime = last curator run
+//	review.json   {at, summary} of the newest daily review (lookback source)
 //	last-tick     one line about the newest tick
 //	runs/ID       finished runs of a task; ID.start epoch, ID.eff effort of the
 //	              newest run, ID.effort escalation override, ID.wait parked on unit

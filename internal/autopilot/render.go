@@ -44,6 +44,9 @@ func RenderBudget(s ui.Styles, c Config, v View) string {
 	if v.LastTick != "" {
 		extra += " · last tick " + v.LastTick
 	}
+	if v.Review != nil {
+		extra += " · last review " + v.Review.At.Local().Format("2006-01-02 15:04") + " " + v.Review.Summary
+	}
 	b.WriteString("  " + s.Dim.Render(extra) + "\n")
 	b.WriteString("  " + RenderDay(s, v.Day) + "\n")
 	for _, e := range v.Errors {

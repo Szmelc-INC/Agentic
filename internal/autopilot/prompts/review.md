@@ -1,5 +1,5 @@
 AUTOPILOT DAILY REVIEW — unattended, nobody answers prompts. Medium effort, aim for ≤30 min. Read narrowly (tails, greps), never whole logs.
-1. Look back 24h (7d on the first run of the week): `sz ls task --all` (done, blocked, doing), `sz show ID` tails of the
+1. Look back {{.Lookback}} (since the last review): `sz ls task --all` (done, blocked, doing), `sz show ID` tails of the
    ones that changed, the autopilot log (`{{.Self}} status`, then rg the log for FAILED / fast failure / HOLD / KILL /
    regulate), merged and open PRs of the touched repos (`gh pr list --state all -L 10`), session logs
    (`~/.centrala/ws/*/logs/main.md`, `<repo>/.sessions/*/logs/*.md` tails).
