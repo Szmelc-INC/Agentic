@@ -231,3 +231,49 @@ func (c Config) answered(tasks []Task) []unblock {
 	}
 	return out
 }
+
+// NotQueued says, for every task of the listing that no queue takes, why
+// (blocked, doing by someone else, no tag, open deps …). It mirrors rank's
+// filter: a task is in some lane's queue exactly when it has no entry here.
+func (c Config) NotQueued(tasks []Task) map[string]string {
+	done := map[string]bool{}
+	for _, t := range tasks {
+		if t.Status == "done" || (t.Kind == "q" && t.Status == "answered") {
+			done[t.ID] = true
+		}
+	}
+	out := map[string]string{}
+	for _, t := range tasks {
+		if t.Kind != "task" {
+			continue
+		}
+		var open []string
+		for _, d := range t.Deps {
+			if !done[d] {
+				open = append(open, d)
+			}
+		}
+		why := ""
+		switch {
+		case t.Status == "done" || t.Status == "dropped":
+			why = t.Status
+		case t.Status == "blocked":
+			why = "blocked"
+			if len(open) > 0 {
+				why += ", waits for " + strings.Join(open, ", ")
+			}
+		case t.Status == "doing" && t.Assignee != c.Assignee:
+			why = "doing by " + cmp.Or(t.Assignee, "nobody")
+		case t.Status != "todo" && t.Status != "inbox" && t.Status != "doing":
+			why = "status " + t.Status
+		case !slices.Contains(t.Tags, c.Tag):
+			why = "no " + c.Tag + " tag"
+		case len(open) > 0:
+			why = "waits for " + strings.Join(open, ", ")
+		}
+		if why != "" {
+			out[t.ID] = why
+		}
+	}
+	return out
+}

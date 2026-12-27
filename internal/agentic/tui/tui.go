@@ -297,12 +297,17 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m.toScreen(msg)
 }
 
-// captures reports whether the open section takes key k before the core.
+// captures reports whether the open section (else the active tab) takes key
+// k before the core.
 func (m Model) captures(k string) bool {
-	if m.sec < 0 {
-		return false
+	var s any
+	switch {
+	case m.sec >= 0:
+		s = m.secs[m.sec].s
+	case m.active < len(m.screens):
+		s = m.screens[m.active]
 	}
-	c, ok := m.secs[m.sec].s.(Capturer)
+	c, ok := s.(Capturer)
 	return ok && c.Captures(k)
 }
 

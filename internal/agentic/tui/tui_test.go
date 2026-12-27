@@ -134,7 +134,9 @@ func TestTabSwitching(t *testing.T) {
 	if m.active != len(m.screens)-1 { // wraps to the last tab
 		t.Fatalf("shift+tab wrap: active=%d", m.active)
 	}
-	want(t, view(m), "autopilot is not set up") // last tab: Autopilot (no state dir)
+	want(t, view(m), "Tasks", "loading…") // last tab: Tasks (its load runs in a command)
+	m = send(t, m, key(tea.KeyShiftTab))
+	want(t, view(m), "autopilot is not set up") // Autopilot (no state dir)
 	m = send(t, m, key(tea.KeyShiftTab))
 	want(t, view(m), "no centrala workspaces") // empty temp HOME
 	m = send(t, m, key(tea.KeyShiftTab))
@@ -165,7 +167,7 @@ func TestPalette(t *testing.T) {
 	}
 	m = send(t, m, typ(":goto 99")...)
 	m = send(t, m, key(tea.KeyEnter))
-	want(t, view(m), "goto: tab 1..7")
+	want(t, view(m), "goto: tab 1..8")
 	m = send(t, m, typ(":bogus")...)
 	m = send(t, m, key(tea.KeyEnter))
 	want(t, view(m), "unknown command: bogus")

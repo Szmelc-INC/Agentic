@@ -59,7 +59,17 @@ One color per provider in every tab and section (`internal/agentic/tui/palette.g
 
 Tabs: Status (providers with 5h/7d gauges, tier and max agents, running agents = `doing` tasks with a runner other
 than `main`, with the last line of `logs/<runner>.md`), Sessions (table; `enter` opens the board: tasks, `GOALS.md`,
-last 3 lines of each `logs/*.md`; `esc` back). Profiles (M3), Backups (M4) and ARMY (M5) have their own screens; Centrala (60) lists [centrala](centrala.md) workspaces: `enter` resumes one in claude (the TUI suspends meanwhile), `d` marks it done. `centrala tui` opens straight on that tab. Autopilot (70) shows the [worker pool](agentic-autopilot.md): `p` pauses or resumes, `m` next mode, `+`/`-` worker cap, `t` tick now, `x` stops the selected worker after a confirmation.
+last 3 lines of each `logs/*.md`; `esc` back). Profiles (M3), Backups (M4) and ARMY (M5) have their own screens; Centrala (60) lists [centrala](centrala.md) workspaces: `enter` resumes one in claude (the TUI suspends meanwhile), `d` marks it done. `centrala tui` opens straight on that tab. Autopilot (70) shows the [worker pool](agentic-autopilot.md): `p` pauses or resumes, `m` next mode, `+`/`-` worker cap, `t` tick now, `x` stops the selected worker after a confirmation. Tasks (80, key `8`) is the SZTAB board: four views (`←`/`→` or `[`/`]`): **Queue** (running work first, then every
+lane's queue in the autopilot's rank order, with lane, place `#N`, `⏸ unit` when parked on a long job and the lane's
+state), **Not queued** (every other open task with the reason: blocked and on what, doing by someone else, no
+`autopilot` tag, open deps; from `autopilot.Config.NotQueued`, which mirrors the ranker), **Done** (done and dropped,
+newest first) and **Questions**. `enter` toggles a detail pane (`sz show`: body and log, `J`/`K` scroll). Actions ask
+for a value where needed and then for `y`: `s` status, `p` prio, `t` tags, `d` deps, `a` assignee, `b` block with a
+reason / unblock (back to `todo`), `c` comment (`sz log`), `A` answer a question, `e` effort of the next run (`agentic
+autopilot escalate`), `x` kill the task's run. It reads `sz ls --all --json` and writes only through `sz set`, `sz log`
+and `sz answer` (one writer, every change a git commit in the store, author `$SZ_BY` or sz's default, never the
+autopilot); `🔒` marks private and secret items, and nothing the tab shows leaves the machine. Without an autopilot
+it still lists and edits, without queue.
 
 ## Adding a section
 
@@ -81,9 +91,10 @@ func init() { tui.RegisterScreen(30, func() tui.Screen { return &myScreen{} }) }
 
 `tui.Screen` is `Title`, `Update(msg, *state.Report)`, `View(*state.Report, w, h)`, `Keys`. Registering the order of a
 placeholder (Profiles 30, Backups 40, ARMY 50) replaces it. Optional interfaces: `Configurable` (gets styles),
-`Filterer` (gets the `/` filter). Screens get `tui.ReportMsg` after every refresh.
+`Filterer` (gets the `/` filter), `Capturer` (takes every key, `q` and digits included, while it shows a prompt).
+Screens get `tui.ReportMsg` after every refresh.
 Messages from background loads reach only the active tab, unless they implement `Addressed`.
 
 The TUI changes no config files except through `F3` `u` (restores the newest workspace settings backup, like
-`centrala perm undo`); the other files it writes are the ARMY ledger (`$XDG_DATA_HOME/agentic/ledger.json`), like `agentic army status`, and a workspace's `MISSION.md` when you press `d` on the Centrala tab, and the autopilot state files behind the keys of its tab and of `F12` (mode, caps, pause, escalation, lane switches,
+`centrala perm undo`); the other files it writes are the ARMY ledger (`$XDG_DATA_HOME/agentic/ledger.json`), like `agentic army status`, and a workspace's `MISSION.md` when you press `d` on the Centrala tab, and SZTAB through `sz` on the Tasks tab, and the autopilot state files behind the keys of its tab and of `F12` (mode, caps, pause, escalation, lane switches,
 regulator). Data loads in a `tea.Cmd`, so the UI never blocks on a slow provider.

@@ -23,8 +23,8 @@ type Section interface {
 	Refresh() time.Duration // <=0: only on open and `r`
 }
 
-// Capturer is a Section that takes some keys before the core does (its own
-// tabs on 1-9, every key while a confirmation is open). ctrl+c, the F-keys and
+// Capturer is a Section or tab Screen that takes some keys before the core
+// does (its own tabs on 1-9, every key while a prompt or confirmation is open). ctrl+c, the F-keys and
 // the overlays always stay with the core.
 type Capturer interface{ Captures(key string) bool }
 
