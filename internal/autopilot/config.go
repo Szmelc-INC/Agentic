@@ -124,6 +124,7 @@ type Local struct {
 	Assignee string   `json:"assignee"`
 	OutDir   string   `json:"out_dir"`      // fresh run dirs: <out_dir>/<ID>/<attempt>-<epoch>/
 	Worktree string   `json:"worktree_dir"` // repo tasks: <worktree_dir>/<ID>-<attempt>
+	Onboard  string   `json:"onboard"`      // owner's onboarding brief put on top of every run's brief ("" or missing file = none)
 	// Self-heal (the gate flaps: DND, games, overrides). Stall: open-gate time
 	// without new agent lines in progress.md before a run is stopped and failed
 	// ("0" = off). ResumeAfter: how long the gate must stay open before paused
@@ -203,6 +204,7 @@ func DefaultConfig() Config {
 			Driver: "ollama-uncensored", Model: "srchmnmichael/Qwen3.8-Uncensored:q4_K_M", Steps: 0, Timeout: "4h", Patience: "10m",
 			Max: 1, Attempts: 2, Assignee: "local",
 			Stall: "45m", ResumeAfter: "60s", ResumeTries: 3,
+			Onboard:  filepath.Join(xdg("XDG_CONFIG_HOME", ".config"), "agentic", "local", "ONBOARD.md"),
 			OutDir:   filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "local-lane", "out"),
 			Worktree: filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "local-lane", "wt")},
 		// The router lane is opt-in too: "router_lane": {"enabled": true}.
@@ -228,6 +230,7 @@ func LoadConfig(path string) (Config, error) {
 	c.StateDir, c.PromptDir = expand(c.StateDir), expand(c.PromptDir)
 	c.Wrapi.OutDir, c.Wrapi.Worktree = expand(c.Wrapi.OutDir), expand(c.Wrapi.Worktree)
 	c.Local.OutDir, c.Local.Worktree, c.Local.Gate = expand(c.Local.OutDir), expand(c.Local.Worktree), expand(c.Local.Gate)
+	c.Local.Onboard = expand(c.Local.Onboard)
 	c.Router.OutDir = expand(c.Router.OutDir)
 	for i, r := range c.Providers {
 		c.Providers[i] = r.inherit(c.Router)

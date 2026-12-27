@@ -98,6 +98,7 @@ func localEngine(t *testing.T, p plan.Result, tasks ...Task) (*Engine, *fakeUnit
 	e, u := engine(t, p)
 	e.Cfg.Local.Enabled = true
 	e.Cfg.Local.OutDir, e.Cfg.Local.Worktree = t.TempDir(), t.TempDir()
+	e.Cfg.Local.Onboard = "" // never the owner's real file
 	rt := &recTasks{tasks: tasks, shows: map[string]string{}}
 	l, g := &fakeLocal{}, &gateSwitch{}
 	e.Tasks, e.Local, e.Gate = rt, l, g.state
@@ -176,6 +177,10 @@ func TestLocalGateSpawn(t *testing.T) {
 	e, u, rt, l, g := localEngine(t, plan.Result{Agents: 3, Tier: "HIGH", Src: "live"},
 		task("T-0001", "todo", "P0", "autopilot via-local"), priv)
 	rt.shows["T-0001"] = "---\nid: T-0001\n---\nSummarise the logs.\nrepo: \n## Log\n- x"
+	e.Cfg.Local.Onboard = filepath.Join(t.TempDir(), "ONBOARD.md")
+	if err := os.WriteFile(e.Cfg.Local.Onboard, []byte("# ONBOARD\nBoard at "+home()+"/board\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	ctx := context.Background()
 	if err := e.Tick(ctx); err != nil {
 		t.Fatal(err)
@@ -201,6 +206,9 @@ func TestLocalGateSpawn(t *testing.T) {
 	s := l.starts[0]
 	if s.Driver != "ollama-uncensored" || s.Private || !strings.Contains(s.Brief, "progress.md") || !strings.Contains(s.Brief, "@delegate") {
 		t.Fatalf("start %+v", s)
+	}
+	if !strings.HasPrefix(s.Brief, "# ONBOARD\nBoard at ~/board\n\n---\nTask T-0001") {
+		t.Fatalf("onboarding not on top, or home path leaked to a run with helpers: %q", s.Brief)
 	}
 	b, err := os.ReadFile(filepath.Join(s.Dir, "progress.md"))
 	if err != nil || !strings.Contains(string(b), "T-0001") || !strings.Contains(string(b), "run new-1 started") {
@@ -233,6 +241,13 @@ func TestLocalGateSpawn(t *testing.T) {
 	}
 	if len(l.starts) != 2 || !l.starts[1].Private || strings.Contains(l.starts[1].Brief, "@delegate") {
 		t.Fatalf("private start %+v", l.starts[1:])
+	}
+	if !strings.Contains(l.starts[1].Brief, "Board at "+home()+"/board") {
+		t.Fatalf("private run: onboarding keeps real paths: %q", l.starts[1].Brief)
+	}
+	// A missing onboarding file is no onboarding, never a failed start.
+	if readOnboard(filepath.Join(t.TempDir(), "nope.md")) != "" || readOnboard("") != "" {
+		t.Fatal("missing onboarding file")
 	}
 }
 
