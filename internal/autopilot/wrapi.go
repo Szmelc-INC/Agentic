@@ -627,21 +627,21 @@ func (e *Engine) journal(ctx context.Context, r laneRun, drv string) {
 		e.St.Log("wrapi log %s FAILED: %v", r.Run, err)
 		return
 	}
+	evs, err := e.Wrapi.Events(ctx, r.Run, laneLogLines)
+	if err != nil {
+		e.St.Log("wrapi log --json %s FAILED: %v", r.Run, err)
+	}
+	if len(evs) != len(lines) { // no exact times or types: the text lines alone
+		evs = nil
+	}
 	var idx []int
 	for i, l := range lines {
-		if laneErrRe.MatchString(l) {
+		if laneErrLine(l, evs, i) {
 			idx = append(idx, i)
 		}
 	}
 	if len(idx) == 0 {
 		return
-	}
-	evs, err := e.Wrapi.Events(ctx, r.Run, laneLogLines)
-	if err != nil {
-		e.St.Log("wrapi log --json %s FAILED: %v", r.Run, err)
-	}
-	if len(evs) != len(lines) { // no exact times: those of the text lines
-		evs = nil
 	}
 	var out strings.Builder
 	for k, i := range idx {
@@ -666,6 +666,23 @@ func (e *Engine) journal(ctx context.Context, r laneRun, drv string) {
 			e.St.Log("wrapi errors.jsonl FAILED: %v", err)
 		}
 	}
+}
+
+// laneErrLine tells whether line i of a run log is an error. With the events
+// their type decides: an action is never one (its command may well contain
+// "timeout 100" or "error"), nor the summary of a done; a result only when it
+// failed; other events (notes,
+// waits) by their text. Without events the text alone decides.
+func laneErrLine(line string, evs []WrapiEvent, i int) bool {
+	if evs != nil {
+		switch evs[i].Type {
+		case "action", "done", "session":
+			return false
+		case "result":
+			return !evs[i].OK
+		}
+	}
+	return laneErrRe.MatchString(line)
 }
 
 // failedCommand is the action whose result is the last of evs ("" if that is no

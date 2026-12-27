@@ -298,6 +298,19 @@ func TestJournalTimeAndCommand(t *testing.T) {
 	}
 }
 
+func TestJournalSkipsActionsByEventType(t *testing.T) {
+	e, _, _, w := laneEngine(t, at("HIGH", 0, 0.1, 0.5))
+	w.logs["r1"] = []string{"12-26 22:51:46   7 run timeout 100 python3 x.py", "      exit 0, no error", "12-26 22:52:00   8 note",
+		"      moving to another site: timed out", "12-26 22:53:00   9 done no timeout left"}
+	now := e.St.Now()
+	w.events = map[string][]WrapiEvent{"r1": {{Time: now, Type: "action"}, {Time: now, Type: "result", OK: true},
+		{Time: now, Type: "action"}, {Time: now, Type: "note"}, {Time: now, Type: "done", OK: true}}}
+	e.journal(context.Background(), laneRun{Run: "r1"}, "mercury")
+	if es := e.LaneErrors(10, ""); len(es) != 1 || !strings.Contains(es[0].Error, "timed out") {
+		t.Fatalf("errors %+v", es)
+	}
+}
+
 func TestLaneFailRetriesThenHandsToClaude(t *testing.T) {
 	e, _, rt, w := laneEngine(t, at("HIGH", 0, 0.1, 0.5), task("T-0001", "doing", "P1", "autopilot research"))
 	rt.tasks[0].Assignee = "wrapi"
