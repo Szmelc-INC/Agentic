@@ -83,6 +83,13 @@ unchanged, so usage readings alone cannot show it. That is what `promo` is for:
 - A promo found this way is announced but has no effect until you run
   `claude-budget promo confirm` or the measured ratio changes too.
 - `claude-budget promo set --factor 2 --until 2027-01-03` enters one you know of.
+- The endpoint itself: `oauth-keys-set.json` lists the top-level keys of the
+  last response whose value is not null (names only). `watch` announces key
+  names it has not seen before and keys that turned non-null since the last
+  run (first run only seeds; state in `oauth-keys-seen.json`). A placeholder
+  such as `promo_credits`, `omelette_promotional` or `amber_cistern_offer`
+  turning non-null is flagged as a possible promo (warn); check the usage page
+  and enter it with `promo set`.
 
 A confirmed promo that ends before the 7d reset is the deadline of the burn
 window below: the same share of the 7d allowance buys more work until then.
@@ -242,7 +249,7 @@ limits; set `"source": "snapshots"` in the config if you do not want that.
 | config | `$XDG_CONFIG_HOME/claude-budget/config.json` (`~/.config/...`) |
 | snapshots | `$XDG_DATA_HOME/claude-budget/snapshots.jsonl` (`~/.local/share/...`) |
 | watch state | `$XDG_DATA_HOME/claude-budget/watch-state.json` |
-| endpoint samples, event log, measured ratio | `$XDG_DATA_HOME/claude-budget/{oauth-samples.jsonl,events.jsonl,regime.json,promo.json}` |
+| endpoint samples, event log, measured ratio | `$XDG_DATA_HOME/claude-budget/{oauth-samples.jsonl,oauth-keys*.json,events.jsonl,regime.json,promo.json}` |
 | probe cache | `$XDG_CACHE_HOME/claude-budget/probe.json` (`~/.cache/...`) |
 
 Upgrading from szmelc-budget: while a new file does not exist, the old one is

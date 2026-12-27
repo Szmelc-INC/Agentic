@@ -79,7 +79,7 @@ func (e *env) oauth() *source.OAuthSource {
 	ttl := time.Duration(e.cfg.OAuthCacheS) * time.Second
 	return &source.OAuthSource{Creds: e.cfg.OAuthCreds, URL: e.usageURL,
 		Cache: filepath.Join(config.CacheDir(), "oauth.json"), TTL: ttl,
-		Samples: config.OAuthSamplesPath(), Keys: filepath.Join(config.DataDir(), "oauth-keys.json")}
+		Samples: config.OAuthSamplesPath(), Keys: config.OAuthKeysPath()}
 }
 
 // liveSource is the live part of the chain: oauth, probe, or (auto) oauth

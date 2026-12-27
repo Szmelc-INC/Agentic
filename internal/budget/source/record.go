@@ -1,17 +1,26 @@
 package source
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 )
+
+// SetPath is the file next to keysFile listing the non-null top-level keys.
+func SetPath(keysFile string) string {
+	return strings.TrimSuffix(keysFile, ".json") + "-set.json"
+}
 
 // Record appends one usage-endpoint reading to samples (snapshot JSONL
 // format, session "oauth") and keeps keysFile = the sorted key names of the
 // response (values never stored) so new fields (promo, extra windows) show
-// up. Raw nullability is kept: a window without resets_at gets no reset.
+// up. SetPath(keysFile) lists the top-level keys whose value is not null
+// (names only: a placeholder such as promo_credits turning non-null may be a
+// promo). Raw nullability is kept: a window without resets_at gets no reset.
 // Errors are ignored by callers: recording must never break a reading.
 func Record(body []byte, now time.Time, samples, keysFile string) error {
 	var raw map[string]json.RawMessage
@@ -60,9 +69,12 @@ func Record(body []byte, now time.Time, samples, keysFile string) error {
 }
 
 func writeKeys(raw map[string]json.RawMessage, path string) {
-	var keys []string
+	var keys, set []string
 	for k, v := range raw {
 		keys = append(keys, k)
+		if !bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
+			set = append(set, k)
+		}
 		var sub map[string]json.RawMessage
 		if json.Unmarshal(v, &sub) == nil {
 			for s := range sub {
@@ -70,8 +82,17 @@ func writeKeys(raw map[string]json.RawMessage, path string) {
 			}
 		}
 	}
-	sort.Strings(keys)
-	b, _ := json.MarshalIndent(keys, "", " ")
+	writeNames(keys, path)
+	writeNames(set, SetPath(path))
+}
+
+// writeNames atomically stores a sorted name list, skipping unchanged files.
+func writeNames(names []string, path string) {
+	if names == nil {
+		names = []string{}
+	}
+	sort.Strings(names)
+	b, _ := json.MarshalIndent(names, "", " ")
 	if old, err := os.ReadFile(path); err == nil && string(old) == string(b) {
 		return
 	}
