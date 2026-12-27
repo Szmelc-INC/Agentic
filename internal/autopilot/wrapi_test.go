@@ -50,6 +50,7 @@ type fakeWrapi struct {
 	drivers  []WrapiDriver
 	startErr error
 	removed  []string
+	stopped  []string
 }
 
 func (f *fakeWrapi) Prepare(_ context.Context, w Workspace) error {
@@ -68,9 +69,22 @@ func (f *fakeWrapi) Log(_ context.Context, id string, _ int) ([]string, error) {
 	return f.logs[id], nil
 }
 func (f *fakeWrapi) Drivers(context.Context) ([]WrapiDriver, error) { return f.drivers, nil }
+func (f *fakeWrapi) Stop(_ context.Context, id string) error {
+	f.stopped = append(f.stopped, id)
+	return nil
+}
 func (f *fakeWrapi) Remove(_ context.Context, w Workspace) error {
 	f.removed = append(f.removed, w.Dir)
 	return os.RemoveAll(w.Dir)
+}
+
+// healthy is a ranking of free drivers, best first.
+func healthy(sites ...string) []WrapiDriver {
+	var out []WrapiDriver
+	for i, s := range sites {
+		out = append(out, WrapiDriver{Site: s, Score: float64(95 - i)})
+	}
+	return out
 }
 
 type recNotify struct{ titles []string }
@@ -86,7 +100,7 @@ func laneEngine(t *testing.T, p plan.Result, tasks ...Task) (*Engine, *fakeUnits
 	e.Cfg.Wrapi.Enabled = true
 	e.Cfg.Wrapi.OutDir, e.Cfg.Wrapi.Worktree = t.TempDir(), t.TempDir()
 	rt := &recTasks{tasks: tasks, shows: map[string]string{}}
-	w := &fakeWrapi{logs: map[string][]string{}}
+	w := &fakeWrapi{logs: map[string][]string{}, drivers: healthy("mercury", "ecosia", "google-ai", "chatgpt", "deepai")}
 	e.Tasks, e.Wrapi = rt, w
 	return e, u, rt, w
 }
@@ -175,7 +189,7 @@ func TestLaneSpawnDuringHold(t *testing.T) {
 		t.Fatalf("starts %d (want the lane cap 4), claude jobs %v", len(w.starts), u.jobs)
 	}
 	s := w.starts[0]
-	if s.Driver != "pool" || s.Steps != 0 || s.Timeout != "1h" || s.Patience != "10m" {
+	if s.Driver != "mercury" || s.Steps != 0 || s.Timeout != "1h" || s.Patience != "10m" {
 		t.Errorf("start %+v", s)
 	}
 	if !strings.Contains(s.Brief, "Find the five best papers") || !strings.Contains(s.Brief, "verify: list has 5 items") ||
@@ -191,15 +205,17 @@ func TestLaneSpawnDuringHold(t *testing.T) {
 		t.Errorf("plain workspace %+v", p)
 	}
 	if !slices.ContainsFunc(rt.sets, func(l string) bool {
-		return strings.HasPrefix(l, "T-0001 status=doing assignee=wrapi | wrapi run-1 on pool (attempt 1)")
+		return strings.HasPrefix(l, "T-0001 status=doing assignee=wrapi | wrapi run-1 on mercury (attempt 1)")
 	}) {
 		t.Errorf("sets %v", rt.sets)
 	}
 	if rows := e.laneRuns(); len(rows) != 4 || rows[0].Status != "active" {
 		t.Errorf("runs.tsv %+v", rows)
 	}
-	if c := e.counts()["pool"]; c.req != 4 {
-		t.Errorf("counts %+v", c)
+	for _, d := range []string{"mercury", "ecosia", "google-ai", "chatgpt"} {
+		if c := e.counts()[d]; c.req != 1 {
+			t.Errorf("counts %s %+v", d, c)
+		}
 	}
 	// stopped stops both lanes
 	_ = e.St.Touch("stopped")
@@ -492,5 +508,144 @@ func TestLaneLeavesChangedTasks(t *testing.T) {
 	}
 	if rows := e.laneRuns(); rows[0].Status != "done" || rows[1].Status != "failed" {
 		t.Errorf("rows %+v", rows)
+	}
+}
+
+// drivers of the starts, in order.
+func startDrivers(w *fakeWrapi) (out []string) {
+	for _, s := range w.starts {
+		out = append(out, s.Driver)
+	}
+	return
+}
+
+// Concurrent runs always get distinct concrete drivers; with fewer free drivers
+// than slots the rest wait (never pool), and an active pool run blocks every start.
+func TestLaneDistinctDrivers(t *testing.T) {
+	var tasks []Task
+	for i := 1; i <= 3; i++ {
+		tasks = append(tasks, task(fmt.Sprintf("T-%04d", i), "todo", "P1", "autopilot research"))
+	}
+	e, _, rt, w := laneEngine(t, plan.Result{}, tasks...)
+	e.laneTick(context.Background(), rt.tasks)
+	if got := startDrivers(w); !slices.Equal(got, []string{"mercury", "ecosia", "google-ai"}) {
+		t.Fatalf("3 tasks → %v, want 3 distinct drivers", got)
+	}
+
+	// Our ratings move a driver up; the configured concrete driver goes first.
+	e, _, rt, w = laneEngine(t, plan.Result{}, tasks...)
+	for range 30 {
+		e.rate("deepai", "quality", 10, "test")
+	}
+	e.Cfg.Wrapi.Driver = "chatgpt"
+	e.laneTick(context.Background(), rt.tasks)
+	if got := startDrivers(w); !slices.Equal(got, []string{"chatgpt", "deepai", "mercury"}) {
+		t.Fatalf("ratings/preference order %v", got)
+	}
+
+	// Two healthy drivers, cap 4: two runs, the third task waits; no fast failure.
+	e, _, rt, w = laneEngine(t, plan.Result{}, tasks...)
+	w.drivers = append(healthy("mercury", "ecosia"), WrapiDriver{Site: "lumo", Score: 99, Cooldown: 60},
+		WrapiDriver{Site: "low", Score: 10}, WrapiDriver{Site: "x", Score: 99, Excluded: "not in the pool"},
+		WrapiDriver{Site: e.Cfg.Local.Driver, Score: 99})
+	e.laneTick(context.Background(), rt.tasks)
+	if got := startDrivers(w); !slices.Equal(got, []string{"mercury", "ecosia"}) || e.St.Int("wrapi/fastfail", 0) != 0 {
+		t.Fatalf("2 free drivers → %v (fastfail %d)", got, e.St.Int("wrapi/fastfail", 0))
+	}
+	e.laneTick(context.Background(), rt.tasks) // both still busy (not listed yet)
+	if len(w.starts) != 2 {
+		t.Fatalf("a busy driver was reused: %v", startDrivers(w))
+	}
+
+	// A legacy pool run may sit on any driver: nothing starts beside it.
+	e, _, rt, w = laneEngine(t, plan.Result{}, tasks...)
+	seedRun(t, e, laneRun{Task: "T-0009", Run: "r9", Driver: "pool", Attempt: 1, Started: time.Now().Unix(), Status: "active", Dir: "/o/9"})
+	e.laneTick(context.Background(), rt.tasks)
+	if len(w.starts) != 0 {
+		t.Fatalf("started beside a pool run: %v", startDrivers(w))
+	}
+
+	// wrapi drivers fails → nothing starts (never the configured pool).
+	e, _, rt, w = laneEngine(t, plan.Result{}, tasks...)
+	w.drivers = nil
+	e.laneTick(context.Background(), rt.tasks)
+	if len(w.starts) != 0 {
+		t.Fatalf("no ranking → %v", startDrivers(w))
+	}
+}
+
+// An error moves the task at once (same tick) to the next free driver: not one
+// another active run holds, not one this task used.
+func TestLaneErrorNextDriver(t *testing.T) {
+	e, _, rt, w := laneEngine(t, plan.Result{}, task("T-0001", "doing", "P1", "autopilot research"),
+		task("T-0002", "doing", "P1", "autopilot research"))
+	rt.tasks[0].Assignee, rt.tasks[1].Assignee = "wrapi", "wrapi"
+	old := time.Now().Add(-20 * time.Minute).Unix()
+	seedRun(t, e, laneRun{Task: "T-0001", Run: "r1", Driver: "mercury", Attempt: 1, Started: old, Status: "active", Dir: "/o/1"},
+		laneRun{Task: "T-0002", Run: "r2", Driver: "ecosia", Attempt: 1, Started: old, Status: "active", Dir: "/o/2"})
+	w.runs = []WrapiRun{{ID: "r1", Driver: "mercury", Status: "failed", Text: "site refused"}, {ID: "r2", Driver: "ecosia", Status: "running"}}
+	e.laneTick(context.Background(), rt.tasks)
+	if got := startDrivers(w); !slices.Equal(got, []string{"google-ai"}) {
+		t.Fatalf("retry on %v, want google-ai (mercury failed, ecosia busy)", got)
+	}
+	if e.counts()["mercury"].err != 1 {
+		t.Errorf("counts %v", e.counts())
+	}
+
+	// No free driver left → back to the queue, not pool, not a fast failure.
+	w.drivers = healthy("mercury", "ecosia", "google-ai")
+	rows := e.laneRuns()
+	rows[2].Started = old
+	seedRun(t, e, rows...)
+	w.runs = append(w.runs, WrapiRun{ID: "run-1", Driver: "google-ai", Status: "failed"})
+	rt.sets = nil
+	e.laneTick(context.Background(), rt.tasks)
+	if len(w.starts) != 2 || w.starts[1].Driver != "mercury" {
+		// mercury is free again and the only one: a used driver beats waiting forever
+		t.Fatalf("starts %v sets %v", startDrivers(w), rt.sets)
+	}
+	w.drivers = healthy("ecosia")
+	rows = e.laneRuns()
+	rows[3].Started = old
+	seedRun(t, e, rows...)
+	w.runs = append(w.runs, WrapiRun{ID: "run-2", Driver: "mercury", Status: "failed"})
+	e.Cfg.Wrapi.Attempts = 5
+	rt.sets = nil
+	e.laneTick(context.Background(), rt.tasks)
+	if len(w.starts) != 2 || len(rt.sets) != 1 || !strings.Contains(rt.sets[0], "T-0001 status=todo assignee= | wrapi lane: no free driver") ||
+		e.St.Int("wrapi/fastfail", 0) != 0 {
+		t.Fatalf("no free driver: starts %v sets %v", startDrivers(w), rt.sets)
+	}
+}
+
+// A run whose log ends in a wait (its driver refuses) is stopped and moved to
+// the next driver in the same tick; it counts as an attempt, not a fast failure.
+func TestLaneStallSwitchesDriver(t *testing.T) {
+	e, _, rt, w := laneEngine(t, plan.Result{}, task("T-0001", "doing", "P1", "autopilot research"))
+	rt.tasks[0].Assignee = "wrapi"
+	now := time.Now().Unix()
+	seedRun(t, e, laneRun{Task: "T-0001", Run: "r1", Driver: "mercury", Attempt: 1, Started: now - 30, Status: "active", Dir: "/o/1"})
+	w.runs = []WrapiRun{{ID: "r1", Driver: "mercury", Status: "running"}}
+	w.logs["r1"] = []string{"09:40:01 step 3 run go test ./...", "09:40:09 step 3 FAIL: TestX failed"}
+	e.laneTick(context.Background(), rt.tasks)
+	if len(w.stopped) != 0 || len(w.starts) != 0 {
+		t.Fatalf("an error in the work is no stall: stopped %v", w.stopped)
+	}
+	w.logs["r1"] = append(w.logs["r1"], "09:41:00 step 4 waiting 1m4s: mercury: rate limited (429)", "")
+	e.laneTick(context.Background(), rt.tasks)
+	if !slices.Equal(w.stopped, []string{"r1"}) || !slices.Equal(startDrivers(w), []string{"ecosia"}) {
+		t.Fatalf("stall: stopped %v starts %v", w.stopped, startDrivers(w))
+	}
+	rows := e.laneRuns()
+	if rows[0].Status != "failed" || rows[1].Attempt != 2 || rows[1].Driver != "ecosia" || e.St.Int("wrapi/fastfail", 0) != 0 ||
+		e.counts()["mercury"].err != 1 {
+		t.Fatalf("rows %+v fastfail %d", rows, e.St.Int("wrapi/fastfail", 0))
+	}
+	// pool runs fail over inside wrapi: never stopped by the lane
+	seedRun(t, e, laneRun{Task: "T-0001", Run: "r1", Driver: "pool", Attempt: 1, Started: now - 30, Status: "active", Dir: "/o/1"})
+	w.stopped = nil
+	e.laneTick(context.Background(), rt.tasks)
+	if len(w.stopped) != 0 {
+		t.Fatalf("stopped a pool run: %v", w.stopped)
 	}
 }

@@ -118,7 +118,7 @@ type Local struct {
 	Steps    int      `json:"steps"`    // --steps (0 = no limit)
 	Timeout  string   `json:"timeout"`  // --timeout of one run (paused time counts again on resume)
 	Patience string   `json:"patience"` // --patience: how long a run waits for the model server
-	Max      int      `json:"max"`      // concurrent runs (1: one GPU); `autopilot local max N` overrides
+	Max      int      `json:"max"`      // concurrent runs, at most 1 (one driver, one GPU); `autopilot local max N` overrides
 	Attempts int      `json:"attempts"` // runs before a task is handed to the Claude lane
 	Assignee string   `json:"assignee"`
 	OutDir   string   `json:"out_dir"`      // fresh run dirs: <out_dir>/<ID>/<attempt>-<epoch>/
@@ -133,7 +133,7 @@ type Wrapi struct {
 	Tags     []string `json:"tags"`     // exact tags that route a queue task to the lane (never "wrapi": WrAPI dev work)
 	Roles    []string `json:"roles"`    // roles that run on the lane (only "review")
 	Cmd      string   `json:"cmd"`      // wrapi CLI
-	Driver   string   `json:"driver"`   // first attempt; retries take the best ranked driver not used yet
+	Driver   string   `json:"driver"`   // preferred driver when concrete (pool/auto: pick from the ranking); one run per driver
 	Steps    int      `json:"steps"`    // --steps (0 = no limit)
 	Timeout  string   `json:"timeout"`  // --timeout of one run
 	Patience string   `json:"patience"` // --patience: wait for sites that refuse or are down
