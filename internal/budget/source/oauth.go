@@ -87,8 +87,17 @@ func (o *OAuthSource) token(now time.Time) (string, error) {
 // Read implements Source. fresh skips the TTL but not MinGap: the endpoint
 // allows few requests. After a 429 nothing is sent until the backoff ends;
 // meanwhile the last good reading (up to HoldGood old) is returned as cached,
-// then ErrRateLimited.
+// then ErrRateLimited. A cached reading missing from Samples is added there
+// (see backfill).
 func (o *OAuthSource) Read(ctx context.Context, now time.Time, fresh bool) (calc.Reading, error) {
+	r, err := o.read(ctx, now, fresh)
+	if err == nil && r.Cached {
+		o.backfill(r) // after read released the lock
+	}
+	return r, err
+}
+
+func (o *OAuthSource) read(ctx context.Context, now time.Time, fresh bool) (calc.Reading, error) {
 	ttl := max(o.TTL, MinGap)
 	if fresh {
 		ttl = MinGap

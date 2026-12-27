@@ -59,7 +59,9 @@ Use `--source probe` (or `"source": "probe"`) to never touch the credentials.
 
 Every live endpoint reading is appended to `oauth-samples.jsonl` (percentages
 and reset times only; `oauth-keys.json` keeps the key names of the response, so
-a new field shows up). The detector reads them and fills holes over 30 minutes
+a new field shows up). A cached reading that no sample covers yet (the cache was
+refreshed by a process of an older build, which does not record) is added with
+its own time by whoever reads it next. The detector reads them and fills holes over 30 minutes
 with statusline samples:
 
 - **free reset**: usage drops by 5 pp or more, or `resets_at` moves, while the
