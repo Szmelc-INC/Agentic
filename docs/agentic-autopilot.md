@@ -269,12 +269,30 @@ busy while the gate is open and tasks wait. Opt-in:
 
 Defaults: `driver: "ollama-uncensored"` (`~/.config/wrapi/drivers/ollama-uncensored.json`), `model:
 "srchmnmichael/Qwen3.8-Uncensored:q4_K_M"` (19 GB; one tag for everything: a swap to another 17–23 GB model is slow),
-`max: 1`, `timeout: 4h`, `attempts: 2`, `tags: ["via-local", "local"]`. **Never more than one local run**: keep `max`
+`max: 1`, `timeout: 4h`, `attempts: 2`, `tags: ["via-local", "local"]`, `stall: "45m"`, `resume_after: "60s"`,
+`resume_tries: 3`. **Never more than one local run**: keep `max`
 at 1 and run nothing else on the GPU beside the lane.
 
 - **Gate closed**: no new runs; running ones are stopped resumably (`wrapi agent stop`, row status `paused`, the task
   stays claimed and keeps its slot) and resumed with `wrapi agent resume RUN --bg` when it opens. Local tasks wait;
   they never fall back to Claude while the gate is shut. A run interrupted by a reboot is resumed too.
+- **Self-heal** (the gate flaps: DND, games, `override`, `local stop/start`):
+  - *Debounce*: pause at once on close; resume paused runs and start new ones only after the gate stayed open
+    `resume_after` (default `60s`; the watcher's `since`, or the lane's own first-seen-open time for a live reading).
+    The watcher's hook fires only on a change, so a debounced resume lands on the next timer tick (~1 min). Resume is
+    always `wrapi agent resume` (the run keeps its context), never a restart.
+  - *Dead runs*: a run that ended (`done`, `failed`) or was stopped outside the lane (`wrapi agent stop` by hand) is
+    never paused or resumed: it stays `active`, and once the gate is open reconcile books it (done → review; else
+    failed → next attempt). A paused run resumed by hand is adopted as running. A resume that never gets the run
+    running (the command fails, or it stops again) is retried `resume_tries` times (default 3), then the run fails.
+    (A run stopped by hand *while paused* looks like the lane's own pause and is resumed: stop the task instead.)
+  - *Stall watchdog*: `stall` (default `45m`: healthy runs had gaps up to 21 min between agent lines; `"0"` = off) of open-gate time without new agent lines in
+    `progress.md` → `wrapi agent stop`, failed, a `warn` notification, then the next attempt (same driver: the lane
+    has one) or Claude. Blank lines, the lane's own `HH:MM:SS lane:` paragraphs, paused or closed time and the harness
+    step count do not count (a looping model steps without progress; the T-0290 run sat 6.5 h at 710 steps).
+  - `local start` clears the fast-failure stop and the runs' resume/stall counters, re-syncs with the gate and kicks
+    a tick. The WrAPI lane needs none of this (no gate; its runs time out within `timeout` and a refusing driver is
+    switched at once); the router lane is synchronous.
 - **Isolation** as on the WrAPI lane: a fresh dir under `out_dir`, or for a task with a `repo: PATH` line a fresh
   worktree on branch `local/<ID>-<attempt>` from `origin/main`; no `--net`; never a push, merge, tag or `done`.
 - **Private tasks** may run here (`private: true`, the default): the run gets `--depth 0` (no `@delegate` helpers),

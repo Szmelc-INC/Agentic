@@ -19,13 +19,25 @@ package autopilot
 // (--depth 0), so nothing of it leaves the machine. Retries stay on the same
 // driver (never a web site); after `attempts` runs Claude takes the task.
 //
+// Self-heal (Sernik toggles DND, games and the lane often): pauses happen at
+// once, resumes and new starts only after the gate stayed open resume_after
+// (a flap churns nothing); resume keeps the run's context, never a restart. A
+// run that ended or was stopped outside the lane is never paused or resumed:
+// reconcile books it (done, or failed → retry). A resume that never gets the
+// run running again is retried resume_tries times, then the run fails. Stall
+// watchdog: `stall` of open-gate time without new agent lines in progress.md
+// (the lane's own lines and the harness step count do not count: a looping
+// model steps without progress) → stop, fail, notify, retry or hand to Claude.
+//
 // Every run dir has progress.md, append-only: the brief makes the agent add
 // one paragraph per step, and the lane adds one per lifecycle event (start,
 // pause, resume, end).
 //
 // State, under <state_dir>/local/: runs.tsv (as the WrAPI lane's; status
 // active paused done failed fastfail handed dropped), max, stopped, fastfail,
-// resumed.<run> (when a run was last resumed).
+// open-since (first pass that saw the gate open), and per run: resumed.<run>
+// (when last resumed), resumes.<run> (resumes not yet seen running), paused.<run> (when the lane paused it),
+// seen/check/idle.<run> (stall clock: agent progress size, last look, open s).
 
 import (
 	"cmp"
@@ -45,6 +57,11 @@ import (
 const TagLocalDone = "via-local-done"
 
 const localResumeGrace = 180 // s: a resumed run may still look stopped this long
+
+// localStopGrace: `wrapi agent stop` only asks (the run's process polls for it
+// and may wait out a reply), so a run the lane paused may still list as
+// running this long; only after it is a running paused run "resumed outside".
+const localStopGrace = 300
 
 func hasAny(tags, want []string) bool {
 	return slices.ContainsFunc(tags, func(g string) bool { return slices.Contains(want, g) })
@@ -105,60 +122,164 @@ func (e *Engine) LocalSync(ctx context.Context) error {
 	return e.saveRunsAt("local", rows)
 }
 
-// localSync: gate closed → stop active runs (paused); open → resume paused ones
-// whose task is still the lane's.
+// localSync follows the gate. Closed → pause the lane's running runs at once.
+// Open for resume_after (debounce: a flapping gate never churns the GPU) →
+// resume paused runs whose task is still the lane's, with `resume` (the run
+// keeps its context; never a restart). A run that ended or was stopped outside
+// the lane is never paused or resumed: it stays active and reconcile books it.
 func (e *Engine) localSync(ctx context.Context, rows []laneRun, g gpugate.State, tasks []Task) []laneRun {
+	settled := e.localSettled(g)
 	byID := map[string]Task{}
 	for _, t := range tasks {
 		byID[t.ID] = t
 	}
-	var listed map[string]string // run → harness status, read once when needed
-	ended := func(run string) bool {
+	var listed map[string]string // run → harness status, read once when needed; nil map value "?" = unknown
+	status := func(run string) string {
 		if listed == nil {
 			listed = map[string]string{}
-			if list, err := e.Local.Runs(ctx); err == nil {
-				for _, x := range list {
-					listed[x.ID] = x.Status
-				}
+			list, err := e.Local.Runs(ctx)
+			if err != nil {
+				e.St.Log("local ps FAILED: %v", err)
+				listed[""] = "?"
+			}
+			for _, x := range list {
+				listed[x.ID] = x.Status
 			}
 		}
-		s := listed[run]
-		return s == "done" || s == "failed"
+		if listed[""] == "?" {
+			return "?"
+		}
+		return listed[run]
 	}
+	now := e.St.Now().Unix()
 	for i, r := range rows {
-		if (!g.Open && r.Status == "active") || (g.Open && r.Status == "paused") {
-			if ended(r.Run) { // finished just before: reconcile books it, nothing to stop or resume
-				rows[i].Status = "active"
-				continue
-			}
-		}
 		switch {
 		case !g.Open && r.Status == "active":
-			if err := e.Local.Stop(ctx, r.Run); err != nil {
-				e.St.Log("local stop FAILED %s run=%s: %v", r.Task, r.Run, err)
-				continue // still active: the next pass tries again
+			s := status(r.Run)
+			resumed := now-e.St.Int("local/resumed."+r.Run, 0) < localResumeGrace
+			switch {
+			case s == "interrupted": // not running anyway: resume it when the gate opens
+			case s == "running" || s == "queued" || s == "?" || (s == "stopped" && resumed) || (s == "" && now-r.Started < 300):
+				if err := e.Local.Stop(ctx, r.Run); err != nil {
+					e.St.Log("local stop FAILED %s run=%s: %v", r.Task, r.Run, err)
+					continue // still active: the next pass tries again
+				}
+			default: // done, failed, stopped outside the lane, vanished: reconcile books it, never resumed
+				continue
 			}
 			rows[i].Status = "paused"
+			_ = e.St.Remove("local/check." + r.Run) // paused time is no stall
+			_ = e.St.Put("local/paused."+r.Run, now)
 			progress(r.Dir, "paused, GPU gate closed (%s); resumes when it opens", g.Reason)
 			e.St.Log("local pause %s run=%s (gate: %s)", r.Task, r.Run, g.Reason)
 		case g.Open && r.Status == "paused":
+			switch s := status(r.Run); {
+			case s == "done" || s == "failed": // finished just before: reconcile books it
+				rows[i].Status = "active"
+				continue
+			case s == "running" || s == "queued":
+				if now-e.St.Int("local/paused."+r.Run, 0) < localStopGrace {
+					continue // the lane's own stop is still landing: neither adopt nor resume
+				}
+				rows[i].Status = "active" // resumed outside the lane: adopt it as it is
+				_ = e.St.Put("local/check."+r.Run, now)
+				progress(r.Dir, "running again (resumed outside the lane)")
+				e.St.Log("local adopt-resume %s run=%s", r.Task, r.Run)
+				continue
+			}
+			if !settled {
+				continue // debounce: the gate must stay open resume_after first
+			}
 			if t, ok := byID[r.Task]; ok && !e.localOwned(t) {
 				rows[i].Status = "dropped"
 				progress(r.Dir, "not resumed: the task changed meanwhile (%s)", t.Status)
 				_ = e.Tasks.Log(ctx, r.Task, fmt.Sprintf("local %s paused, task changed meanwhile (%s): not resumed", r.Run, t.Status))
 				continue
 			}
+			n := e.St.Int("local/resumes."+r.Run, 0) + 1
+			if n > int64(e.Cfg.Local.ResumeTries) { // resumes that never got it running: reconcile fails it
+				rows[i].Status = "active"
+				_ = e.St.Remove("local/resumed." + r.Run)
+				e.St.Log("local resume GAVE UP %s run=%s after %d tries", r.Task, r.Run, n-1)
+				continue
+			}
+			_ = e.St.Put("local/resumes."+r.Run, n)
 			if err := e.Local.Resume(ctx, r.Run); err != nil {
-				e.St.Log("local resume FAILED %s run=%s: %v", r.Task, r.Run, err)
-				continue // stays paused: the next pass tries again
+				e.St.Log("local resume FAILED %s run=%s (try %d): %v", r.Task, r.Run, n, err)
+				continue // stays paused: the next pass tries again, up to resume_tries
 			}
 			rows[i].Status = "active"
-			_ = e.St.Put("local/resumed."+r.Run, e.St.Now().Unix())
+			_ = e.St.Put("local/resumed."+r.Run, now)
+			_ = e.St.Put("local/check."+r.Run, now)
 			progress(r.Dir, "resumed, GPU gate open")
 			e.St.Log("local resume %s run=%s", r.Task, r.Run)
 		}
 	}
 	return rows
+}
+
+// localSettled reports whether the gate has been open for resume_after. The
+// watcher's Since is the truth; a live reading (no watcher) has Since = now,
+// so the lane keeps its own first-seen-open time too.
+func (e *Engine) localSettled(g gpugate.State) bool {
+	now := e.St.Now()
+	if !g.Open {
+		_ = e.St.Remove("local/open-since")
+		return false
+	}
+	since := time.Unix(e.St.Int("local/open-since", 0), 0)
+	if !e.St.Has("local/open-since") {
+		_ = e.St.Put("local/open-since", now.Unix())
+		since = now
+	}
+	if g.Source != "live" && !g.Since.IsZero() {
+		since = g.Since
+	}
+	return now.Sub(since) >= e.Cfg.Local.resumeAfter()
+}
+
+// agentProgress is the size of what the agent wrote to progress.md; blank
+// lines and the lane's own paragraphs ("HH:MM:SS lane: …") do not count (-1: no file).
+func agentProgress(dir string) int64 {
+	b, err := os.ReadFile(filepath.Join(dir, "progress.md"))
+	if err != nil {
+		return -1
+	}
+	var n int64
+	for _, ln := range strings.Split(string(b), "\n") {
+		if strings.TrimSpace(ln) == "" || len(ln) > 8 && ln[2] == ':' && ln[5] == ':' && strings.HasPrefix(ln[8:], " lane: ") {
+			continue // blank lines and the lane's own paragraphs
+		}
+		n += int64(len(ln)) + 1
+	}
+	return n
+}
+
+// localTickCap bounds the open-gate time one look may add to a stall clock
+// (ticks come every minute; a suspend or a stopped timer is no stall).
+const localTickCap = 300
+
+// localIdle advances a running run's stall clock by the open-gate time since
+// the last look (pauses drop the last look) and returns it; new agent lines in
+// progress.md reset it.
+func (e *Engine) localIdle(r laneRun, now int64) int64 {
+	p := agentProgress(r.Dir)
+	idle, last := e.St.Int("local/idle."+r.Run, 0), e.St.Int("local/check."+r.Run, 0)
+	switch {
+	case p != e.St.Int("local/seen."+r.Run, -2):
+		idle = 0
+	case last > 0:
+		idle += min(max(now-last, 0), localTickCap)
+	}
+	_ = e.St.Put("local/seen."+r.Run, p)
+	_ = e.St.Put("local/check."+r.Run, now)
+	_ = e.St.Put("local/idle."+r.Run, idle)
+	return idle
+}
+
+// localForget drops a run's per-run state (it ended).
+func (e *Engine) localForget(run string) {
+	_ = e.St.Remove("local/resumed."+run, "local/resumes."+run, "local/paused."+run, "local/seen."+run, "local/check."+run, "local/idle."+run)
 }
 
 func (e *Engine) localOwned(t Task) bool {
@@ -179,9 +300,10 @@ func (e *Engine) localTick(ctx context.Context, tasks []Task) {
 	defer release()
 	g := e.GateState(ctx)
 	rows := e.localSync(ctx, e.runsAt("local"), g, tasks)
+	settled := e.localSettled(g)
 	ended := map[string]bool{}
 	if g.Open {
-		rows, ended = e.localReconcile(ctx, rows, tasks)
+		rows, ended = e.localReconcile(ctx, rows, tasks, settled)
 	}
 	held := func(id string) bool {
 		return slices.ContainsFunc(rows, func(r laneRun) bool { return r.Task == id && (r.Status == "active" || r.Status == "paused") })
@@ -199,7 +321,7 @@ func (e *Engine) localTick(ctx context.Context, tasks []Task) {
 			slots-- // a paused run keeps its slot: the GPU is its when the gate opens
 		}
 	}
-	if g.Open && !e.St.Has("local/stopped") {
+	if settled && !e.St.Has("local/stopped") { // debounced like resumes: a flap starts nothing
 		for _, it := range e.Cfg.LocalQueue(tasks, e.St.scores()) {
 			if slots <= 0 {
 				break
@@ -273,8 +395,9 @@ func (e *Engine) localStart(ctx context.Context, rows []laneRun, t Task, attempt
 	return rows, nil
 }
 
-// localReconcile handles the active runs that ended; ended has their tasks.
-func (e *Engine) localReconcile(ctx context.Context, rows []laneRun, tasks []Task) ([]laneRun, map[string]bool) {
+// localReconcile handles the active runs that ended or stalled; ended has
+// their tasks. Retries start only once the gate has settled.
+func (e *Engine) localReconcile(ctx context.Context, rows []laneRun, tasks []Task, settled bool) ([]laneRun, map[string]bool) {
 	ended := map[string]bool{}
 	if !slices.ContainsFunc(rows, func(r laneRun) bool { return r.Status == "active" }) {
 		return rows, ended
@@ -313,17 +436,54 @@ func (e *Engine) localReconcile(ctx context.Context, rows []laneRun, tasks []Tas
 			continue
 		case x.Status == "stopped" && resumed:
 			continue // the resume is on its way
-		case x.Status == "interrupted": // a reboot or crash, not the task: go on
-			if err := e.Local.Resume(ctx, r.Run); err == nil {
-				_ = e.St.Put("local/resumed."+r.Run, now)
-				progress(r.Dir, "resumed after an interruption")
-				e.St.Log("local resume %s run=%s (interrupted)", r.Task, r.Run)
+		case x.Status == "stopped" && e.St.Int("local/resumes."+r.Run, 0) > 0 &&
+			e.St.Int("local/resumes."+r.Run, 0) < int64(e.Cfg.Local.ResumeTries):
+			rows[i].Status = "paused" // our resume did not take: the next settled pass tries again
+			_ = e.St.Remove("local/check." + r.Run)
+			continue
+		case x.Status == "interrupted": // a reboot or crash, not the task: go on, up to resume_tries
+			if !settled {
 				continue
 			}
+			if n := e.St.Int("local/resumes."+r.Run, 0) + 1; n <= int64(e.Cfg.Local.ResumeTries) {
+				_ = e.St.Put("local/resumes."+r.Run, n)
+				if err := e.Local.Resume(ctx, r.Run); err == nil {
+					_ = e.St.Put("local/resumed."+r.Run, now)
+					_ = e.St.Put("local/check."+r.Run, now)
+					progress(r.Dir, "resumed after an interruption")
+					e.St.Log("local resume %s run=%s (interrupted)", r.Task, r.Run)
+					continue
+				}
+			}
+		case x.Status == "running" || x.Status == "queued":
+			if x.Status == "running" {
+				_ = e.St.Remove("local/resumes." + r.Run) // it runs again: the resume worked
+			}
+			lim := e.Cfg.Local.stallS()
+			if lim <= 0 {
+				continue
+			}
+			idle := e.localIdle(r, now)
+			if idle < lim {
+				continue
+			}
+			if err := e.Local.Stop(ctx, r.Run); err != nil {
+				e.St.Log("local stop FAILED %s run=%s (stalled): %v", r.Task, r.Run, err)
+				continue // the next pass tries again
+			}
+			x = WrapiRun{ID: r.Run, Status: "stalled", Text: fmt.Sprintf("stalled: no new agent lines in progress.md for %d min of open-gate time (harness step %d)", idle/60, x.Step)}
+			e.notify(ctx, "warn", "autopilot: local run stalled → stopped", "task|"+r.Task, "run|"+r.Run,
+				"why|"+x.Text, "next|retry or Claude (attempt "+fmt.Sprint(r.Attempt)+"/"+fmt.Sprint(e.Cfg.Local.Attempts)+")")
 		case x.Status != "failed" && x.Status != "stopped":
-			continue // queued, running
+			continue // anything new: leave it
 		}
-		rows, ended[r.Task] = e.localFail(ctx, rows, i, x, byID[r.Task]), true
+		if x.Status == "stopped" && x.Text == "" {
+			x.Text = "stopped outside the lane"
+			if n := e.St.Int("local/resumes."+r.Run, 0); n > 0 {
+				x.Text = fmt.Sprintf("stopped again after %d resume(s)", n)
+			}
+		}
+		rows, ended[r.Task] = e.localFail(ctx, rows, i, x, byID[r.Task], settled), true
 	}
 	return rows, ended
 }
@@ -331,7 +491,7 @@ func (e *Engine) localReconcile(ctx context.Context, rows []laneRun, tasks []Tas
 func (e *Engine) localDone(ctx context.Context, r laneRun, x WrapiRun, t Task) laneRun {
 	r.Status = "done"
 	_ = e.St.Put("local/fastfail", 0)
-	_ = e.St.Remove("local/resumed." + r.Run)
+	e.localForget(r.Run)
 	mins := float64(e.St.Now().Unix()-r.Started) / 60
 	progress(r.Dir, "run %s done after %.0f min: %s", r.Run, mins, clip(x.Text, 300))
 	e.St.Log("local done %s run=%s after %.0f min", r.Task, r.Run, mins)
@@ -351,12 +511,14 @@ func (e *Engine) localDone(ctx context.Context, r laneRun, x WrapiRun, t Task) l
 	return r
 }
 
-// localFail books a failed run, then retries it on the same driver or hands the task to Claude.
-func (e *Engine) localFail(ctx context.Context, rows []laneRun, i int, x WrapiRun, t Task) []laneRun {
+// localFail books a failed (or stalled) run, then retries it on the same
+// driver (the lane has one) or hands the task to Claude. Unsettled gate: the
+// task goes back to the queue and the next settled tick starts the retry.
+func (e *Engine) localFail(ctx context.Context, rows []laneRun, i int, x WrapiRun, t Task, settled bool) []laneRun {
 	r := rows[i]
 	next := r.Attempt + 1
-	_ = e.St.Remove("local/resumed." + r.Run)
-	if e.St.Now().Unix()-r.Started < laneFastS {
+	e.localForget(r.Run)
+	if x.Status != "stalled" && e.St.Now().Unix()-r.Started < laneFastS {
 		rows[i].Status, next = "fastfail", r.Attempt // the model server, not the task: not an attempt
 		e.localFastFailure(ctx, r.Task)
 	} else {
@@ -371,7 +533,7 @@ func (e *Engine) localFail(ctx context.Context, rows []laneRun, i int, x WrapiRu
 		return rows
 	}
 	if next <= e.Cfg.Local.Attempts {
-		if !e.St.Has("local/stopped") {
+		if settled && !e.St.Has("local/stopped") {
 			var err error
 			if rows, err = e.localStart(ctx, rows, t, next); err == nil {
 				return rows
@@ -479,6 +641,29 @@ func (e *Engine) SetLocal(on bool) error {
 	}
 	e.St.Log("local lane stopped by %s", who())
 	return e.St.Touch("local/stopped")
+}
+
+// LocalToggle is `local start|stop`: SetLocal, and on start a clean slate —
+// the resume and stall counters of the lane's runs go, the lane re-syncs with
+// the gate at once and a tick follows (it books dead runs and starts new ones).
+func (e *Engine) LocalToggle(ctx context.Context, on bool) error {
+	if err := e.SetLocal(on); err != nil || !on || !e.localOn() {
+		return err
+	}
+	for _, r := range e.runsAt("local") {
+		if r.Status == "active" || r.Status == "paused" {
+			_ = e.St.Remove("local/resumes."+r.Run, "local/idle."+r.Run, "local/seen."+r.Run, "local/check."+r.Run)
+		}
+	}
+	if err := e.LocalSync(ctx); err != nil {
+		return err
+	}
+	if e.Units != nil {
+		if err := e.Units.Kick(ctx); err != nil {
+			e.St.Log("local start: kick FAILED: %v", err)
+		}
+	}
+	return nil
 }
 
 // SetLocalMax sets the lane cap.

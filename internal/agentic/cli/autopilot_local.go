@@ -50,15 +50,15 @@ func apLocal(e *Env) *cobra.Command {
 				return say(e, "local lane: synced with the gate (%s)", autopilot.RenderGate(e.St, ap.GateState(cmd.Context())))
 			})},
 		&cobra.Command{Use: "stop", Short: "Stop starting runs (running ones go on, the gate still pauses them)", Args: cobra.NoArgs,
-			RunE: withAutopilot(func(_ *cobra.Command, ap *autopilot.Engine, _ []string) error {
-				if err := ap.SetLocal(false); err != nil {
+			RunE: withAutopilot(func(cmd *cobra.Command, ap *autopilot.Engine, _ []string) error {
+				if err := ap.LocalToggle(cmd.Context(), false); err != nil {
 					return err
 				}
 				return say(e, "local lane: stopped")
 			})},
-		&cobra.Command{Use: "start", Short: "Start runs again (also clears the fast-failure count)", Args: cobra.NoArgs,
-			RunE: withAutopilot(func(_ *cobra.Command, ap *autopilot.Engine, _ []string) error {
-				if err := ap.SetLocal(true); err != nil {
+		&cobra.Command{Use: "start", Short: "Start runs again: clears the fast-failure and resume/stall counters, re-syncs with the gate, kicks a tick", Args: cobra.NoArgs,
+			RunE: withAutopilot(func(cmd *cobra.Command, ap *autopilot.Engine, _ []string) error {
+				if err := ap.LocalToggle(cmd.Context(), true); err != nil {
 					return err
 				}
 				return say(e, "local lane: on")

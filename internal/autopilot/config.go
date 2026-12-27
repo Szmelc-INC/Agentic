@@ -123,6 +123,14 @@ type Local struct {
 	Assignee string   `json:"assignee"`
 	OutDir   string   `json:"out_dir"`      // fresh run dirs: <out_dir>/<ID>/<attempt>-<epoch>/
 	Worktree string   `json:"worktree_dir"` // repo tasks: <worktree_dir>/<ID>-<attempt>
+	// Self-heal (the gate flaps: DND, games, overrides). Stall: open-gate time
+	// without new agent lines in progress.md before a run is stopped and failed
+	// ("0" = off). ResumeAfter: how long the gate must stay open before paused
+	// runs resume or new ones start. ResumeTries: resumes in a row that never
+	// get the run running again before it counts as failed.
+	Stall       string `json:"stall"`
+	ResumeAfter string `json:"resume_after"`
+	ResumeTries int    `json:"resume_tries"`
 }
 
 // Wrapi is the WrAPI lane: queue tasks with one of Tags (and the roles in
@@ -193,6 +201,7 @@ func DefaultConfig() Config {
 		Local: Local{Enabled: false, Tags: []string{"via-local", "local"}, Private: true, Harness: "wrapi", Cmd: "wrapi",
 			Driver: "ollama-uncensored", Model: "srchmnmichael/Qwen3.8-Uncensored:q4_K_M", Steps: 0, Timeout: "4h", Patience: "10m",
 			Max: 1, Attempts: 2, Assignee: "local",
+			Stall: "45m", ResumeAfter: "60s", ResumeTries: 3,
 			OutDir:   filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "local-lane", "out"),
 			Worktree: filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "local-lane", "wt")},
 		// The router lane is opt-in too: "router_lane": {"enabled": true}.
@@ -341,13 +350,19 @@ func (w Wrapi) check() error {
 	return nil
 }
 
+// stallS is Stall in seconds (0 = no stall watchdog).
+func (l Local) stallS() int64 { d, _ := time.ParseDuration(l.Stall); return int64(d / time.Second) }
+
+// resumeAfter is ResumeAfter (bad or empty = 0: no debounce).
+func (l Local) resumeAfter() time.Duration { d, _ := time.ParseDuration(l.ResumeAfter); return d }
+
 func (l Local) check() error {
 	if !l.Enabled {
 		return nil
 	}
-	for _, d := range []string{l.Timeout, l.Patience} {
+	for _, d := range []string{l.Timeout, l.Patience, l.Stall, l.ResumeAfter} {
 		if _, err := time.ParseDuration(d); err != nil {
-			return fmt.Errorf("autopilot config: local_lane timeout/patience: %w", err)
+			return fmt.Errorf("autopilot config: local_lane timeout/patience/stall/resume_after: %w", err)
 		}
 	}
 	switch {
@@ -361,8 +376,8 @@ func (l Local) check() error {
 		return errors.New("autopilot config: local_lane out_dir, worktree_dir and gate must be absolute")
 	case len(l.Tags) == 0 || slices.Contains(l.Tags, "wrapi"):
 		return errors.New(`autopilot config: local_lane tags: at least one, never "wrapi"`)
-	case l.Max < 0 || l.Attempts < 1 || l.Steps < 0:
-		return errors.New("autopilot config: local_lane max >= 0, attempts >= 1, steps >= 0")
+	case l.Max < 0 || l.Attempts < 1 || l.Steps < 0 || l.ResumeTries < 1:
+		return errors.New("autopilot config: local_lane max >= 0, attempts >= 1, steps >= 0, resume_tries >= 1")
 	}
 	return nil
 }

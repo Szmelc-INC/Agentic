@@ -20,6 +20,20 @@ type fakeLocal struct {
 	runs     []WrapiRun
 	stops    []string
 	resumes  []string
+	// live: Stop/Resume change the listed status (stopped/running);
+	// resumeErr fails every resume; resumeNoop: resume "works" but the run stays stopped.
+	live       bool
+	resumeErr  error
+	resumeNoop bool
+	stopLag    bool // Stop only asks: the run still lists as running until land()
+}
+
+func (f *fakeLocal) set(id, status string) {
+	for i := range f.runs {
+		if f.runs[i].ID == id {
+			f.runs[i].Status = status
+		}
+	}
 }
 
 func (f *fakeLocal) Prepare(_ context.Context, w Workspace) error {
@@ -36,27 +50,47 @@ func (f *fakeLocal) Prepare(_ context.Context, w Workspace) error {
 }
 func (f *fakeLocal) Start(_ context.Context, s LocalStart) (string, error) {
 	f.starts = append(f.starts, s)
-	return fmt.Sprintf("new-%d", len(f.starts)), nil
+	id := fmt.Sprintf("new-%d", len(f.starts))
+	if f.live {
+		f.runs = append(f.runs, WrapiRun{ID: id, Status: "running"})
+	}
+	return id, nil
 }
 func (f *fakeLocal) Runs(context.Context) ([]WrapiRun, error) { return f.runs, nil }
 func (f *fakeLocal) Stop(_ context.Context, id string) error {
 	f.stops = append(f.stops, id)
+	if f.live && !f.stopLag {
+		f.set(id, "stopped")
+	}
 	return nil
 }
 func (f *fakeLocal) Resume(_ context.Context, id string) error {
 	f.resumes = append(f.resumes, id)
+	if f.resumeErr != nil {
+		return f.resumeErr
+	}
+	if f.live && !f.resumeNoop {
+		f.set(id, "running")
+	}
 	return nil
 }
 func (f *fakeLocal) Remove(_ context.Context, w Workspace) error { return os.RemoveAll(w.Dir) }
 
-// gateSwitch is a test gate.
-type gateSwitch struct{ open bool }
+// gateSwitch is a test gate; since is when it last changed (zero: long ago).
+type gateSwitch struct {
+	open  bool
+	since time.Time
+}
 
 func (g *gateSwitch) state(context.Context) gpugate.State {
-	if g.open {
-		return gpugate.State{Open: true}
+	since := g.since
+	if since.IsZero() {
+		since = time.Unix(1, 0)
 	}
-	return gpugate.State{Open: false, Reason: "game:70"}
+	if g.open {
+		return gpugate.State{Open: true, Since: since, Source: "watcher"}
+	}
+	return gpugate.State{Open: false, Reason: "game:70", Since: since, Source: "watcher"}
 }
 
 func localEngine(t *testing.T, p plan.Result, tasks ...Task) (*Engine, *fakeUnits, *recTasks, *fakeLocal, *gateSwitch) {
@@ -73,7 +107,8 @@ func localEngine(t *testing.T, p plan.Result, tasks ...Task) (*Engine, *fakeUnit
 func TestLocalConfig(t *testing.T) {
 	l := DefaultConfig().Local
 	if l.Enabled || l.Max != 1 || l.Model != "srchmnmichael/Qwen3.8-Uncensored:q4_K_M" || l.Driver != "ollama-uncensored" || !l.Private ||
-		!slices.Equal(l.Tags, []string{"via-local", "local"}) || l.Assignee != "local" || l.Harness != "wrapi" {
+		!slices.Equal(l.Tags, []string{"via-local", "local"}) || l.Assignee != "local" || l.Harness != "wrapi" ||
+		l.stallS() != 2700 || l.resumeAfter() != time.Minute || l.ResumeTries != 3 {
 		t.Fatalf("defaults: %+v", l)
 	}
 	f := filepath.Join(t.TempDir(), "autopilot.json")
@@ -83,6 +118,8 @@ func TestLocalConfig(t *testing.T) {
 		`{"local_lane": {"enabled": true, "driver": "auto:code"}}`:       "one local driver",
 		`{"local_lane": {"enabled": true, "harness": "szajs-code"}}`:     "harness",
 		`{"local_lane": {"enabled": true, "gate": "rel/gpu-gate.json"}}`: "absolute",
+		`{"local_lane": {"enabled": true, "resume_tries": 0}}`:           "resume_tries",
+		`{"local_lane": {"enabled": true, "stall": "soon"}}`:             "stall",
 	} {
 		_ = os.WriteFile(f, []byte(bad), 0o644)
 		if _, err := LoadConfig(f); err == nil || !strings.Contains(err.Error(), want) {
