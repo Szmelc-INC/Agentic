@@ -40,7 +40,13 @@ type Proc struct {
 // Start launches `<bin> app-server` in dir. setup runs before the reader
 // starts (it installs the Conn's handlers, e.g. NewSession).
 func Start(bin, dir string, setup func(*Conn)) (*Proc, error) {
-	cmd := exec.Command(bin, "app-server")
+	return StartArgv([]string{bin, "app-server"}, dir, setup)
+}
+
+// StartArgv is Start with the whole command line (see SandboxArgv).
+func StartArgv(argv []string, dir string, setup func(*Conn)) (*Proc, error) {
+	bin := argv[0]
+	cmd := exec.Command(bin, argv[1:]...)
 	cmd.Dir = dir
 	ownGroup(cmd)
 	stdin, err := cmd.StdinPipe()
@@ -90,7 +96,12 @@ func (p *Proc) Close(grace time.Duration) error {
 
 // With starts a server, runs f with its Conn and closes it.
 func With(ctx context.Context, bin, dir string, setup func(*Conn), f func(*Conn) error) error {
-	p, err := Start(bin, dir, setup)
+	return WithArgv(ctx, []string{bin, "app-server"}, dir, setup, f)
+}
+
+// WithArgv is With with the whole command line.
+func WithArgv(ctx context.Context, argv []string, dir string, setup func(*Conn), f func(*Conn) error) error {
+	p, err := StartArgv(argv, dir, setup)
 	if err != nil {
 		return err
 	}

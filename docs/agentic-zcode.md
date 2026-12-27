@@ -166,8 +166,10 @@ Planned wiring (unverified until the first live mint): a szmelc-router `openaili
   project token or headers instead of a raw key.
 - Model ids come from stored sessions (GLM-5.3, GLM-5.3-Flash, GLM-5.4 on the coding plan); there is no
   model-list call without creating a session.
-- `account:*` providers likely need the desktop app's `provider/updateAccountConfig` push (see Auth); the
-  default `--model` may fail headless. Model ids of the API-key providers are not yet known.
+- `account:*` providers fail headless, before any auth request: `session/create` with the default `--model` answers
+  -32603 "Provider Registry 中不存在 Model" (no such model in the registry; checked 2026-12-28, CLI of ZCode 4.2.1,
+  sandboxed, no key). The likely cause is the missing `provider/updateAccountConfig` push of the desktop app (see Auth);
+  this driver does not send it. Model ids of the API-key providers are not yet known.
 - `interaction/requestUserInput` (model questions, MCP elicitation) is refused; the turn continues without it.
 - The coding plan's remaining quota cannot be read from Z.ai; `agentic army` estimates it from the local request
   log (provider `zai`, see [agentic-army.md](agentic-army.md)).

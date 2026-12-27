@@ -337,12 +337,16 @@ func (b *laneBook) routers(ctx context.Context, v View) []Lane {
 	e := b.e
 	meters := map[string]meter{} // one reading per router URL
 	read := func(r Router) meter {
-		m, ok := meters[r.URL]
+		key := r.URL
+		if r.Kind != "" {
+			key = r.ID()
+		}
+		m, ok := meters[key]
 		if !ok {
 			ctx, cancel := context.WithTimeout(ctx, meterTimeout)
 			defer cancel()
-			m.u, m.err = e.api(r).Usage(ctx)
-			meters[r.URL] = m
+			m.u, m.err = e.RouterMeter(ctx, r)
+			meters[key] = m
 		}
 		return m
 	}
@@ -395,7 +399,7 @@ func (b *laneBook) routers(ctx context.Context, v View) []Lane {
 }
 
 // routerTitles are tab names that are not just the lane's name.
-var routerTitles = map[string]string{"": "Router", "glm": "GLM", "zai": "GLM", "gemini": "Gemini", "codex": "Codex", "groq": "Groq", "openrouter": "OpenRouter"}
+var routerTitles = map[string]string{"": "Router", "glm": "GLM", "zai": "GLM", "gemini": "Gemini", "zcode": "ZCode", "wrapi": "WrAPI chat", "ollama-cloud": "Ollama cloud", "codex": "Codex", "groq": "Groq", "openrouter": "OpenRouter"}
 
 // errLane is for a key no lane has.
 func errLane(key string) error { return fmt.Errorf("no lane %q", key) }
