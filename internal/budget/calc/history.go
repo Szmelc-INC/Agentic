@@ -3,7 +3,7 @@ package calc
 import (
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/snap"
+	"github.com/Szmelc-INC/Agentic/internal/budget/snap"
 )
 
 // Row is one history bucket: the last sample inside [Start, Start+step).

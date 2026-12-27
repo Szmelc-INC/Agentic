@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/provider"
+	"github.com/Szmelc-INC/Agentic/internal/provider"
 )
 
 func TestProbeOK(t *testing.T) {

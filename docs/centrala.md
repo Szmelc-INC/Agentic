@@ -77,7 +77,7 @@ on their own, scoped to the workspace. Destructive or outward-facing actions sti
 
 ## Claude Code plugin
 
-`/plugin marketplace add Szmelc-INC/Agentic-101` → `/plugin install centrala@agentic-101` adds:
+`/plugin marketplace add Szmelc-INC/Agentic` → `/plugin install centrala@agentic-101` adds:
 
 - a SessionStart hook that injects the mission, where it was launched from, and the settings the session already
   added (silent outside workspaces);

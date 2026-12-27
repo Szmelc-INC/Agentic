@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/autopilot"
+	"github.com/Szmelc-INC/Agentic/internal/autopilot"
 )
 
 // apRouter is `agentic autopilot router …`: the router lane (szmelc-router providers).

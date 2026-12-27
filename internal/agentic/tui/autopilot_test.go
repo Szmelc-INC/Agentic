@@ -10,11 +10,11 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/agentic/state"
-	"github.com/Szmelc-INC/Agentic-101/internal/autopilot"
-	bconfig "github.com/Szmelc-INC/Agentic-101/internal/budget/config"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/plan"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/ui"
+	"github.com/Szmelc-INC/Agentic/internal/agentic/state"
+	"github.com/Szmelc-INC/Agentic/internal/autopilot"
+	bconfig "github.com/Szmelc-INC/Agentic/internal/budget/config"
+	"github.com/Szmelc-INC/Agentic/internal/budget/plan"
+	"github.com/Szmelc-INC/Agentic/internal/budget/ui"
 )
 
 type apUnits struct{ stopped, kicked int }

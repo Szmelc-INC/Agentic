@@ -7,10 +7,10 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/agentic/state"
-	"github.com/Szmelc-INC/Agentic-101/internal/harness"
-	"github.com/Szmelc-INC/Agentic-101/internal/profile"
-	"github.com/Szmelc-INC/Agentic-101/internal/snapshot"
+	"github.com/Szmelc-INC/Agentic/internal/agentic/state"
+	"github.com/Szmelc-INC/Agentic/internal/harness"
+	"github.com/Szmelc-INC/Agentic/internal/profile"
+	"github.com/Szmelc-INC/Agentic/internal/snapshot"
 )
 
 func init() { RegisterScreen(30, func() Screen { return &profilesScreen{} }) }

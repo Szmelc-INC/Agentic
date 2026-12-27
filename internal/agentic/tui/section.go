@@ -7,7 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/agentic/state"
+	"github.com/Szmelc-INC/Agentic/internal/agentic/state"
 )
 
 // Section is one F-key view that sits on top of the tabs (F2 and up; F1 is

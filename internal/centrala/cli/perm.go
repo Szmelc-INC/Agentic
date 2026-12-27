@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/centrala"
+	"github.com/Szmelc-INC/Agentic/internal/centrala"
 )
 
 type permFlags struct {

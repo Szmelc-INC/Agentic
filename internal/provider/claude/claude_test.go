@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/calc"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/config"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/plan"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/source"
-	"github.com/Szmelc-INC/Agentic-101/internal/provider"
+	"github.com/Szmelc-INC/Agentic/internal/budget/calc"
+	"github.com/Szmelc-INC/Agentic/internal/budget/config"
+	"github.com/Szmelc-INC/Agentic/internal/budget/plan"
+	"github.com/Szmelc-INC/Agentic/internal/budget/source"
+	"github.com/Szmelc-INC/Agentic/internal/provider"
 )
 
 func TestProbeFromReading(t *testing.T) {

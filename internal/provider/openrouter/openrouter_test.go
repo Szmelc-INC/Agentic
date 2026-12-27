@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/provider"
+	"github.com/Szmelc-INC/Agentic/internal/provider"
 )
 
 var now = time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/harness"
+	"github.com/Szmelc-INC/Agentic/internal/harness"
 )
 
 // Diff status values.

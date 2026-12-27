@@ -29,7 +29,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/calc"
+	"github.com/Szmelc-INC/Agentic/internal/budget/calc"
 )
 
 // Consts tune the plan.

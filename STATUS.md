@@ -9,5 +9,5 @@ last_touched: packaging/arch/PKGBUILD, flake.nix, Makefile, completions/, docs/R
 - Polish from the Known gaps of docs/agentic-*.md (file locks for ledger/index, CODEX_HOME, Grok CLI, Cohere).
 
 ## PINNED CONTEXT
-- One root Go module `github.com/Szmelc-INC/Agentic-101`; Go only in cmd/ + internal/. ctp owns internal/{cli,config,tui,tmux,transcript}; claude-budget owns internal/budget/*; agentic owns internal/{agentic,provider,session,harness,snapshot,profile,backup,army}.
+- One root Go module `github.com/Szmelc-INC/Agentic`; Go only in cmd/ + internal/. ctp owns internal/{cli,config,tui,tmux,transcript}; claude-budget owns internal/budget/*; agentic owns internal/{agentic,provider,session,harness,snapshot,profile,backup,army}.
 - Public repo: no personal data. CI is workflow_dispatch only. Every binary ships PKGBUILD + flake + completions.

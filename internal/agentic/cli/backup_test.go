@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/backup"
+	"github.com/Szmelc-INC/Agentic/internal/backup"
 )
 
 func backupEnv(t *testing.T) (home, root string) {

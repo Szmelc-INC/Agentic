@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/provider"
+	"github.com/Szmelc-INC/Agentic/internal/provider"
 )
 
 const secret = "gsk_TESTSECRET123"

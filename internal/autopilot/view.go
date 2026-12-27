@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/plan"
-	"github.com/Szmelc-INC/Agentic-101/internal/gpugate"
+	"github.com/Szmelc-INC/Agentic/internal/budget/plan"
+	"github.com/Szmelc-INC/Agentic/internal/gpugate"
 )
 
 // Worker is one running worker.

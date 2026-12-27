@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/harness"
-	"github.com/Szmelc-INC/Agentic-101/internal/snapshot"
+	"github.com/Szmelc-INC/Agentic/internal/harness"
+	"github.com/Szmelc-INC/Agentic/internal/snapshot"
 )
 
 // TestMain points HOME and XDG_DATA_HOME at temp dirs so no test can ever

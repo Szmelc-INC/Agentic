@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/calc"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/snap"
+	"github.com/Szmelc-INC/Agentic/internal/budget/calc"
+	"github.com/Szmelc-INC/Agentic/internal/budget/snap"
 )
 
 // SnapshotSource reads the latest statusline snapshot.

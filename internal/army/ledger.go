@@ -11,7 +11,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/provider"
+	"github.com/Szmelc-INC/Agentic/internal/provider"
 )
 
 // Documenter is implemented by providers that ship a built-in table of

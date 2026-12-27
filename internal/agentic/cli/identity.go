@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/agentic/identity"
+	"github.com/Szmelc-INC/Agentic/internal/agentic/identity"
 	"github.com/spf13/cobra"
 )
 

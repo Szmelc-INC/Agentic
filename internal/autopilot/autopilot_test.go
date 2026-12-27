@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	bconfig "github.com/Szmelc-INC/Agentic-101/internal/budget/config"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/plan"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/ui"
+	bconfig "github.com/Szmelc-INC/Agentic/internal/budget/config"
+	"github.com/Szmelc-INC/Agentic/internal/budget/plan"
+	"github.com/Szmelc-INC/Agentic/internal/budget/ui"
 )
 
 type fakeUnits struct {

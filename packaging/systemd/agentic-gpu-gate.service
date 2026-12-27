@@ -2,7 +2,7 @@
 # Not enabled by default: `systemctl --user enable --now agentic-gpu-gate.service`.
 [Unit]
 Description=agentic: GPU quiet gate (no local models while a Steam game runs or notifications are paused)
-Documentation=https://github.com/Szmelc-INC/Agentic-101/blob/main/docs/agentic-autopilot.md
+Documentation=https://github.com/Szmelc-INC/Agentic/blob/main/docs/agentic-autopilot.md
 After=graphical-session.target
 
 [Service]

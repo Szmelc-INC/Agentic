@@ -11,7 +11,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/calc"
+	"github.com/Szmelc-INC/Agentic/internal/budget/calc"
 )
 
 // State is persisted between watch runs.

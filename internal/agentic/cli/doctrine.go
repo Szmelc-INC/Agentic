@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/agentic/doctrine"
+	"github.com/Szmelc-INC/Agentic/internal/agentic/doctrine"
 	"github.com/spf13/cobra"
 )
 

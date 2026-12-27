@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/calc"
+	"github.com/Szmelc-INC/Agentic/internal/budget/calc"
 )
 
 var now = time.Unix(1798208000, 0)

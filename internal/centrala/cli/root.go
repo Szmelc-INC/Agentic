@@ -13,9 +13,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	bconfig "github.com/Szmelc-INC/Agentic-101/internal/budget/config"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/ui"
-	"github.com/Szmelc-INC/Agentic-101/internal/centrala"
+	bconfig "github.com/Szmelc-INC/Agentic/internal/budget/config"
+	"github.com/Szmelc-INC/Agentic/internal/budget/ui"
+	"github.com/Szmelc-INC/Agentic/internal/centrala"
 )
 
 // Version is set by -ldflags "-X .../centrala/cli.Version=...".

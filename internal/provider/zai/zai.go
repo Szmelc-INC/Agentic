@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/provider"
+	"github.com/Szmelc-INC/Agentic/internal/provider"
 )
 
 // Name is the registry name.

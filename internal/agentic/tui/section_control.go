@@ -11,9 +11,9 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/agentic/state"
-	"github.com/Szmelc-INC/Agentic-101/internal/autopilot"
-	"github.com/Szmelc-INC/Agentic-101/internal/provider"
+	"github.com/Szmelc-INC/Agentic/internal/agentic/state"
+	"github.com/Szmelc-INC/Agentic/internal/autopilot"
+	"github.com/Szmelc-INC/Agentic/internal/provider"
 )
 
 func init() { RegisterSection(2, func() Section { return &controlSection{open: openAutopilot} }) }

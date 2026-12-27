@@ -8,4 +8,4 @@ Companion plugin for the [`centrala`](../../../../docs/centrala.md) launcher (`h
   (sticky `cd`, narrow allows, env), and to stop at guardrail refusals.
 - **Commands** — `/centrala:perm …`, `/centrala:status`, `/centrala:done "outcome"`.
 
-Install: `/plugin marketplace add Szmelc-INC/Agentic-101` → `/plugin install centrala@agentic-101`.
+Install: `/plugin marketplace add Szmelc-INC/Agentic` → `/plugin install centrala@agentic-101`.

@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/agentic/tui"
-	"github.com/Szmelc-INC/Agentic-101/internal/centrala"
+	"github.com/Szmelc-INC/Agentic/internal/agentic/tui"
+	"github.com/Szmelc-INC/Agentic/internal/centrala"
 )
 
 func lsCmd(e *Env) *cobra.Command {

@@ -1,11 +1,11 @@
 # Maintainer: Szmelc-INC <https://github.com/Szmelc-INC>
 pkgname=agentic-101
-_repo=Agentic-101
+_repo=Agentic
 pkgver=0.4.0
 pkgrel=1
 pkgdesc="Agent tooling: agentic CLI/TUI, centrala session launcher, ctp teleprompter strip, claude-budget usage planner, statusbar-10k status line, teleprompter mod"
 arch=('x86_64' 'aarch64')
-url="https://github.com/Szmelc-INC/Agentic-101"
+url="https://github.com/Szmelc-INC/Agentic"
 license=('MIT')
 depends=('glibc' 'python')
 makedepends=('go' 'git')
@@ -30,19 +30,19 @@ build() {
   export GOFLAGS="-buildmode=pie -trimpath -mod=readonly -modcacherw"
   # No `go mod download` step: it also fetches modules only the dependencies'
   # own tests need. `go build` fetches exactly what ctp needs.
-  go build -ldflags "-linkmode=external -X github.com/Szmelc-INC/Agentic-101/internal/cli.Version=$pkgver" -o ctp ./cmd/ctp
+  go build -ldflags "-linkmode=external -X github.com/Szmelc-INC/Agentic/internal/cli.Version=$pkgver" -o ctp ./cmd/ctp
   ./ctp completion zsh > _ctp
   ./ctp completion bash > ctp.bash
   ./ctp completion fish > ctp.fish
-  go build -ldflags "-linkmode=external -X github.com/Szmelc-INC/Agentic-101/internal/budget/cli.Version=$pkgver" -o claude-budget ./cmd/claude-budget
+  go build -ldflags "-linkmode=external -X github.com/Szmelc-INC/Agentic/internal/budget/cli.Version=$pkgver" -o claude-budget ./cmd/claude-budget
   ./claude-budget completion zsh > _claude-budget
   ./claude-budget completion bash > claude-budget.bash
   ./claude-budget completion fish > claude-budget.fish
-  go build -ldflags "-linkmode=external -X github.com/Szmelc-INC/Agentic-101/internal/agentic/cli.Version=$pkgver" -o agentic ./cmd/agentic
+  go build -ldflags "-linkmode=external -X github.com/Szmelc-INC/Agentic/internal/agentic/cli.Version=$pkgver" -o agentic ./cmd/agentic
   ./agentic completion zsh > _agentic
   ./agentic completion bash > agentic.bash
   ./agentic completion fish > agentic.fish
-  go build -ldflags "-linkmode=external -X github.com/Szmelc-INC/Agentic-101/internal/centrala/cli.Version=$pkgver" -o centrala ./cmd/centrala
+  go build -ldflags "-linkmode=external -X github.com/Szmelc-INC/Agentic/internal/centrala/cli.Version=$pkgver" -o centrala ./cmd/centrala
   ./centrala completion zsh > _centrala
   ./centrala completion bash > centrala.bash
   ./centrala completion fish > centrala.fish

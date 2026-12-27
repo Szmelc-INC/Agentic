@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/army"
-	"github.com/Szmelc-INC/Agentic-101/internal/provider"
+	"github.com/Szmelc-INC/Agentic/internal/army"
+	"github.com/Szmelc-INC/Agentic/internal/provider"
 )
 
 func init() { Register(90, providerCmd) }

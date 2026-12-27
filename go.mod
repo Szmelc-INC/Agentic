@@ -1,4 +1,4 @@
-module github.com/Szmelc-INC/Agentic-101
+module github.com/Szmelc-INC/Agentic
 
 go 1.24.2
 

@@ -8,9 +8,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/plan"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/route"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/source"
+	"github.com/Szmelc-INC/Agentic/internal/budget/plan"
+	"github.com/Szmelc-INC/Agentic/internal/budget/route"
+	"github.com/Szmelc-INC/Agentic/internal/budget/source"
 )
 
 // routeOut is the JSON form: the budget state, then one hint (JOB given) or

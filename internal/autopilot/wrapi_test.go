@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/plan"
+	"github.com/Szmelc-INC/Agentic/internal/budget/plan"
 )
 
 // recTasks records every change.

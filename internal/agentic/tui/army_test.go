@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/provider"
-	"github.com/Szmelc-INC/Agentic-101/internal/session"
+	"github.com/Szmelc-INC/Agentic/internal/provider"
+	"github.com/Szmelc-INC/Agentic/internal/session"
 )
 
 // TestMain points the ARMY screen's ledger at a temp dir for every test in

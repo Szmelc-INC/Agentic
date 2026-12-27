@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/harness"
+	"github.com/Szmelc-INC/Agentic/internal/harness"
 )
 
 func init() { Register(80, harnessCmd) }

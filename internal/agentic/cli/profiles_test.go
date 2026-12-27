@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/snapshot"
+	"github.com/Szmelc-INC/Agentic/internal/snapshot"
 )
 
 // tempClaude isolates HOME + XDG_DATA_HOME (never the real ~/.claude).

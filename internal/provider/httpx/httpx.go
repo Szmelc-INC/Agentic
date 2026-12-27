@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/provider"
+	"github.com/Szmelc-INC/Agentic/internal/provider"
 )
 
 // Timeout is the default per-probe HTTP timeout.

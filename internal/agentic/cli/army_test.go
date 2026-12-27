@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/army"
-	"github.com/Szmelc-INC/Agentic-101/internal/provider"
+	"github.com/Szmelc-INC/Agentic/internal/army"
+	"github.com/Szmelc-INC/Agentic/internal/provider"
 )
 
 // armyFake is registered only in tests: no network.

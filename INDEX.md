@@ -1,6 +1,6 @@
 # Index
 
-Map of Agentic-101, a practical handbook and toolbox for AI agents. Start at [README.md](README.md).
+Map of Agentic, a practical handbook and toolbox for AI agents. Start at [README.md](README.md).
 
 ## Handbook
 
