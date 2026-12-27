@@ -8,7 +8,7 @@ Reference and planning documents that do not belong to one topic folder.
 | [agentic-tui.md](agentic-tui.md) | `agentic tui`: tabs, F-key sections (autopilots, permissions, discovery), keys, pluggable screens |
 | [agentic-profiles.md](agentic-profiles.md) | `config`, `snapshot`, `profile`: safety model, what is never captured |
 | [agentic-backup.md](agentic-backup.md) | `backup run/list/verify/restore/prune/schedule`, encryption |
-| [agentic-army.md](agentic-army.md) | `army`, `provider`: providers, env vars, ledger, queue |
+| [agentic-army.md](agentic-army.md) | `army`, `provider`: providers, env vars, ledger, queue, worker roster, quota ledger (`take`), job sizing (`plan`) |
 | [agentic-autopilot.md](agentic-autopilot.md) | `autopilot`: unattended worker pool, limits, queue order, prompts, contracts |
 | [agentic-zcode.md](agentic-zcode.md) | `zcode run/usage/sessions`: headless ZCode app-server driver, result JSON, auth |
 | [agentic-doctrine.md](agentic-doctrine.md) | `doctrine show/install`: how an agent works, one text per harness; `wrapi` passthrough |

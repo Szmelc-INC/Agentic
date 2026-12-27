@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Szmelc-INC/Agentic/internal/army"
+	armycli "github.com/Szmelc-INC/Agentic/internal/army/cli"
 	"github.com/Szmelc-INC/Agentic/internal/provider"
 )
 
@@ -57,15 +58,25 @@ func armyProbe(ctx context.Context, e *Env, names []string) armyReport {
 func armyCmd(e *Env) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "army",
-		Short: "ARMY dashboard: provider limits, ledger, queue, health",
-		Long: "ARMY is the view over every provider (Claude subscription, API providers, local\n" +
-			"models): live limits, the ledger of the last known limits, the task queue and health.\n" +
-			"Live probes update the ledger at $XDG_DATA_HOME/agentic/ledger.json.",
-		Example: "  agentic army status\n  agentic army watch --every 2m\n  agentic army limits --json",
-		Args:    cobra.NoArgs,
-		RunE:    func(c *cobra.Command, _ []string) error { return c.Help() },
+		Short: "ARMY: provider limits, queue, health, worker roster, quota ledger, job sizing",
+		Long: "ARMY is the view over every provider and worker (Claude subscription, API providers,\n" +
+			"local models, guest web chats): live limits, the ledger of the last known limits\n" +
+			"($XDG_DATA_HOME/agentic/ledger.json), the task queue and health (status, watch,\n" +
+			"limits, queue, health); the worker roster, the shared quota ledger asked before\n" +
+			"every quota'd call ($XDG_STATE_HOME/army/ledger.json) and job sizing (roster, show,\n" +
+			"quota, take, free, mark, reset, events, plan, preflight, config, tui).",
+		Example: "  agentic army status\n  agentic army watch --every 2m\n  agentic army limits --json\n" +
+			"  agentic army plan ~/data/chats --lines --lang pl --levels 2\n" +
+			"  key=$(agentic army take gemini gemini-3.8-flash) || exit",
+		Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error { return c.Help() },
 	}
 	cmd.AddCommand(armyStatusCmd(e), armyWatchCmd(e), armyLimitsCmd(e), armyQueueCmd(e), armyHealthCmd(e))
+	armycli.Attach(cmd, func(c *cobra.Command, args []string) {
+		if r := c.Root(); r.PersistentPreRun != nil {
+			r.PersistentPreRun(c, args)
+		}
+	})
 	return cmd
 }
 

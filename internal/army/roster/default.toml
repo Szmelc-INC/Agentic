@@ -1,0 +1,429 @@
+# army built-in roster: compute/ARMY.md (snapshot 2026-12-21) as data.
+# Source tags (src): M measured · 429 from the provider's limit error · DOC official page · C computed · ? unknown.
+# Override any worker by name in ~/.config/army/roster.toml (whole worker is replaced; `disabled = true` drops it).
+# Units: window/output in tokens, latency in seconds for a request of ref_tokens, quality = pass rate 0-1 (0 = unknown).
+
+# ---------------------------------------------------------------- A. no quota found
+
+[[worker]]
+name = "gemma12-local"
+title = "Local gemma-4-12b-it Q8 (Ollama, R9700 32 GB)"
+kind = "local"
+tier = "mass"
+window = 32768
+output = 4096
+latency = 30.0
+ref_tokens = 11900
+quality = 1.0
+quality_n = 5
+private = true
+use = "Private bulk: nothing leaves the machine. Packs of 3 proven."
+notes = """
+- 11K tokens in + 900 out = **30 s**; cold load 94 s from HDD [M].
+- Tested with `num_ctx` 32768. L1 checks: 2/2 single chunks, 3/3 packed [M, small n].
+- Throughput with `OLLAMA_NUM_PARALLEL` > 1: unknown (ARMY.md §7.3).
+"""
+
+[[worker]]
+name = "qwen27-local"
+title = "Local qwen3.8:27b (Ollama)"
+kind = "local"
+tier = "mass"
+window = 32768
+output = 4096
+latency = 33.0
+ref_tokens = 12100
+quality = 0.5
+quality_n = 2
+private = true
+use = "Private bulk when gemma12 is busy; weaker on quotes."
+notes = """
+- 11K in + 1.1K out = 33 s; cold load 98 s [M].
+- L1: 1/2 passed, the failed one had 3/8 real quotes [M, small n].
+- `gpt-oss:20b` and `qwen4:35b` segfault on ollama-rocm 0.40.18 (SZTAB T-0045).
+"""
+
+[[worker]]
+name = "mercury"
+title = "mercury (WRAPI guest)"
+kind = "guest"
+tier = "mass"
+limits_unknown = false
+window = 33000
+output = 8000
+max_chars = 90000
+latency = 15.0
+ref_tokens = 11900
+quality = 0.94
+quality_n = 321
+use = "Non-private bulk: no limit seen. No fresh web knowledge."
+notes = """
+- No limit seen in 332 calls in 2 h, one worker; 90K chars accepted [M].
+- Median 15 s, p90 20 s [M]. 94% pass on L1 (n=321) [M].
+- Whether it takes several tabs at once: unknown (ARMY.md §7.6).
+"""
+
+# ---------------------------------------------------------------- B. Gemini API, free tier
+
+[[worker]]
+name = "gemini"
+title = "Gemini API free tier: Flash buckets"
+kind = "api"
+tier = "strong"
+keys = ["1"]
+window = 1000000
+output = 64000
+latency = 30.0
+ref_tokens = 11900
+parallel = 2
+quality = 0.98
+quality_n = 1558
+buckets = [
+  { name = "gemini-3.8-flash", models = ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-flash-latest"], limits = [{ per = "day", unit = "requests", value = 20, reset = "09:00", src = "429" }] },
+  { name = "gemini-3.6-flash", models = ["gemini-3.6-flash", "gemini-3.5-flash"], limits = [{ per = "day", unit = "requests", value = 20, reset = "09:00", src = "429" }] },
+  { name = "gemini-3-flash", models = ["gemini-3-flash-preview"], limits = [{ per = "day", unit = "requests", value = 20, reset = "09:00", src = "429" }] },
+  { name = "gemini-helium", models = ["gemini-helium"], limits = [{ per = "day", unit = "requests", value = 20, reset = "09:00", src = "429" }] },
+]
+use = "Strong, scarce: top items and final synthesis. 4 buckets x 20/day per key."
+notes = """
+- Quotas are per **project and bucket**; aliases share a bucket [429]. 4 × 20 = 80 requests/day per key [C].
+- Reset about **09:00 CET** (midnight Pacific); `retryDelay` in the 429 gives the exact time [429].
+- A key without a free tier answers 403 [M]. More keys: list them in the overlay (`keys = [...]`).
+- 503 "high demand" is **not** a quota: wait and retry the same request.
+- Quality 0.98 = quote-validator accuracy of Gemini digests [M].
+- Several keys to multiply a free quota likely conflict with the provider's terms; redact private data first.
+"""
+
+[[worker]]
+name = "gemma31-api"
+title = "Gemma 4 31B via the Gemini API"
+kind = "api"
+tier = "mass"
+keys = ["1"]
+window = 16000
+output = 32000
+latency = 75.0
+ref_tokens = 11900
+quality = 0.0
+buckets = [
+  { name = "gemma-4-31b", models = ["gemma-4-31b-it"], limits = [{ per = "minute", unit = "tokens", value = 16000, src = "429" }] },
+]
+use = "Small paced requests only: 16K input tokens per minute per key."
+notes = """
+- 262K window, but a request above **16K tokens** can never pass the per-minute limit [C].
+- Daily cap unknown [?]. 60-90 s per L1 chunk [M].
+- Quality unproven: skill ratings of 4+ from Gemma runs were inflated (ARMY.md §4). Do not use for CV-grade output.
+"""
+
+[[worker]]
+name = "flash-lite"
+title = "Gemini Flash-Lite 3.1 / 3.5 (API)"
+kind = "api"
+tier = "mass"
+keys = ["1"]
+limits_unknown = true
+window = 1000000
+output = 64000
+latency = 3.5
+ref_tokens = 11900
+parallel = 6
+quality = 0.0
+buckets = [
+  { name = "flash-lite", models = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"] },
+]
+use = "Fast triage; packing 8 proven (7/8 valid, 10 s). Daily cap unknown."
+notes = """
+- 6 parallel calls of 9K tokens passed [M]; 3-4 s per L1 chunk [M].
+- One request with 8 conversations (41K chars): **7 of 8 digests valid, 10 s** [M].
+- Whether 3.1 and 3.5 share a bucket and the daily cap: unknown; the first daily 429 will say.
+- Ratings of 4+ were inflated after 01:25 on 2026-12-21: unproven for deep analysis.
+"""
+
+# ---------------------------------------------------------------- C. other APIs
+
+[[worker]]
+name = "groq"
+title = "Groq (gpt-oss-120b, gpt-oss-20b, qwen3.8-27b)"
+kind = "api"
+tier = "short"
+window = 8000
+output = 2000
+max_chars = 15000
+latency = 0.4
+ref_tokens = 300
+buckets = [
+  { name = "gpt-oss-120b", models = ["openai/gpt-oss-120b", "gpt-oss-120b"], limits = [{ per = "day", unit = "requests", value = 100, reset = "00:00 UTC", src = "429" }, { per = "minute", unit = "tokens", value = 8000, src = "429" }] },
+  { name = "gpt-oss-20b", models = ["openai/gpt-oss-20b", "gpt-oss-20b"], limits = [{ per = "day", unit = "requests", value = 100, reset = "00:00 UTC", src = "429" }, { per = "minute", unit = "tokens", value = 8000, src = "429" }] },
+  { name = "qwen3.8-27b", models = ["qwen/qwen3.8-27b", "qwen3.8-27b"], limits = [{ per = "day", unit = "requests", value = 100, reset = "00:00 UTC", src = "429" }, { per = "minute", unit = "tokens", value = 8000, src = "429" }] },
+]
+use = "Short classification and routing: whole request under 8K tokens."
+notes = """
+- 100 requests/day and 8,000 tokens/minute, separately per model [429]; reset time not seen (UTC midnight assumed, [?]).
+- 0.3-0.4 s per tiny call [M]. Keep input <= ~15K chars [C].
+"""
+
+[[worker]]
+name = "openrouter-free"
+title = "OpenRouter :free models"
+kind = "api"
+tier = "skip"
+status = "flaky"
+window = 32000
+output = 4000
+latency = 20.0
+ref_tokens = 11900
+buckets = [
+  { name = "free", models = [], limits = [{ per = "day", unit = "requests", value = 50, reset = "00:00 UTC", src = "429" }] },
+]
+use = "Not a base to build on: 50/day total, upstream throttling."
+notes = """
+- **50 requests/day** in total, `is_free_tier: true` [429]; 1,000/day after a one-time $10 top-up [DOC].
+- 0 of 4 models answered at 02:20 on 2026-12-21 [M]. Failed calls did not count: `army free` them.
+- Remaining quota is free to read: `/api/v1/key`.
+"""
+
+[[worker]]
+name = "cloudflare"
+title = "Cloudflare Workers AI (gpt-oss-120b)"
+kind = "api"
+tier = "mass"
+window = 8000
+output = 2000
+latency = 10.0
+ref_tokens = 8000
+buckets = [
+  { name = "neurons", models = ["@cf/openai/gpt-oss-120b"], limits = [{ per = "day", unit = "tokens", value = 220000, reset = "00:00 UTC", src = "C" }] },
+]
+use = "About 25-30 chunks of 8K tokens per day."
+notes = """
+- 10,000 neurons/day [DOC], expressed here as ~220K tokens/day (25-30 chunks of 8K) [C].
+- gpt-oss-120b works [M]; latency not measured [?].
+"""
+
+[[worker]]
+name = "cohere"
+title = "Cohere (trial key)"
+kind = "api"
+tier = "short"
+cost = "trial"
+window = 128000
+output = 4000
+latency = 10.0
+ref_tokens = 11900
+buckets = [
+  { name = "trial", models = [], limits = [{ per = "month", unit = "requests", value = 1000, reset = "1", src = "429" }, { per = "minute", unit = "requests", value = 20, src = "429" }] },
+]
+use = "1,000 calls/month; quality for our prompts unknown."
+notes = """
+- 1,000 calls/month, 20/minute [429]. Works [M]. Quality and latency [?].
+- Key check is free: `check-api-key`.
+"""
+
+[[worker]]
+name = "ollama-cloud"
+title = "Ollama cloud"
+kind = "api"
+tier = "skip"
+status = "broken"
+use = "401 on /v1/chat/completions: key or endpoint not confirmed."
+
+[[worker]]
+name = "zai"
+title = "Z.ai GLM coding plan (ZCode)"
+kind = "api"
+tier = "skip"
+status = "broken"
+use = "Desktop app only: no headless auth yet (SZTAB Q-0030). Live quota: `agentic army status -p zai`."
+notes = """
+- Lite plan: **2,000 credits/5 h, 10,000/week** [DOC]; the tier is inferred from the local log [C].
+- Credits = (fresh input x I + cached x C + output x O) / 10,000; I/C/O: GLM-5.4 4.6/1.1/16, GLM-5.3 6.9/1.7/24, 5.3-Flash 1.15/0.28/4 until 2027-01-31, then double. Half price outside Mon-Fri 14-18 UTC+8 [DOC].
+- `ZAI_API_KEY` has no balance (1113) [M]. Driver: `agentic zcode` (reads work, no prompt run yet).
+"""
+
+[[worker]]
+name = "openai"
+title = "OpenAI (LLM_API key)"
+kind = "api"
+tier = "strong"
+cost = "paid"
+window = 128000
+output = 16000
+latency = 20.0
+ref_tokens = 11900
+use = "Costs money: never use without asking the owner."
+
+# ---------------------------------------------------------------- D. agent CLIs
+
+[[worker]]
+name = "codex"
+title = "codex CLI (ChatGPT Go)"
+kind = "cli"
+tier = "skip"
+status = "locked"
+until = "2027-01-15 08:02"
+latency = 30.0
+ref_tokens = 12000
+quality = 0.97
+quality_n = 33
+use = "Best calibrated digests, but ~12K tokens of overhead per call."
+notes = "- Locked until 2027-01-15 08:02 [429]. About 35 calls used up the allowance [M]. 32/33 digests passed."
+
+[[worker]]
+name = "agy"
+title = "agy (Antigravity CLI: Gemini Helium, 4 Hydrogen)"
+kind = "cli"
+tier = "strong"
+status = "untested"
+limits_unknown = true
+latency = 5.0
+ref_tokens = 300
+use = "Most promising untested lead: separate from the API keys."
+notes = "- Works headless, 5 s [M]. All effort levels. Quota and quality [?] (ARMY.md §7.1)."
+
+[[worker]]
+name = "droid"
+title = "droid CLI"
+kind = "cli"
+tier = "skip"
+status = "untested"
+latency = 24.0
+ref_tokens = 300
+use = "Works, 24 s; cost and quota unknown."
+
+[[worker]]
+name = "copilot"
+title = "copilot CLI"
+kind = "cli"
+tier = "skip"
+latency = 8.0
+ref_tokens = 300
+use = "0.19 AI credits and 19K tokens for one 'OK': not for bulk."
+
+[[worker]]
+name = "grok"
+title = "grok CLI"
+kind = "cli"
+tier = "skip"
+status = "signin"
+use = "Not signed in: needs `grok login`."
+
+# ---------------------------------------------------------------- E. guest web chats (WRAPI)
+
+[[worker]]
+name = "chatgpt"
+title = "chatgpt (WRAPI guest)"
+kind = "guest"
+tier = "strong"
+window = 33000
+output = 8000
+max_chars = 90000
+latency = 25.0
+ref_tokens = 11900
+quality = 0.87
+buckets = [
+  { name = "guest", models = [], limits = [{ per = "day", unit = "requests", value = 50, reset = "00:00", src = "M" }] },
+]
+use = "Small high-value batches, <= 50/day (own cap below the ~62 observed)."
+notes = """
+- First failures after 62 answers, dead after ~100 in ~1 h, still dead ~4 h later. No limit message, only "prompt was not submitted" [M].
+- Own cap 50/day (ARMY.md §6 rule 5). Two "not submitted"/timeouts in a row: off until tomorrow.
+- Real reset time unknown (§7.5); latency not measured [?].
+"""
+
+[[worker]]
+name = "deepai"
+title = "deepai (WRAPI guest)"
+kind = "guest"
+tier = "mass"
+window = 33000
+output = 8000
+max_chars = 90000
+latency = 20.0
+ref_tokens = 11900
+quality = 0.88
+buckets = [
+  { name = "guest", models = [], limits = [{ per = "day", unit = "requests", value = 100, reset = "00:00", src = "M" }] },
+]
+use = "One batch of <= 100 per day."
+notes = "- Dead after 150 answers in 75 min, times out; still dead 3.5 h later [M]. Own cap 100/day."
+
+[[worker]]
+name = "google-ai"
+title = "google-ai (WRAPI guest: Google AI Mode)"
+kind = "guest"
+tier = "short"
+window = 3000
+output = 2000
+max_chars = 8192
+latency = 4.0
+ref_tokens = 1000
+quality = 0.4
+quality_n = 5
+use = "Fast (2-6 s) short questions and fresh web facts."
+notes = "- No limit seen. 8,192 chars per message is the driver's own limit. 2/5 on long prompts [M]."
+
+[[worker]]
+name = "brave"
+title = "brave (WRAPI guest)"
+kind = "guest"
+tier = "short"
+status = "flaky"
+window = 10000
+output = 2000
+latency = 10.0
+ref_tokens = 3000
+quality = 0.62
+use = "Web facts with links, not bulk: bot wall on and off from the 26th answer."
+
+[[worker]]
+name = "lumo"
+title = "lumo (WRAPI guest)"
+kind = "guest"
+tier = "short"
+window = 2000
+output = 1000
+latency = 8.0
+ref_tokens = 500
+use = "Short prompts only: empty answers on long ones."
+
+[[worker]]
+name = "alice"
+title = "alice (WRAPI guest)"
+kind = "guest"
+tier = "short"
+window = 2000
+output = 1000
+latency = 8.0
+ref_tokens = 500
+use = "Short prompts only: breaks the output format."
+
+[[worker]]
+name = "grammarly"
+title = "grammarly (WRAPI guest)"
+kind = "guest"
+tier = "skip"
+quality = 0.15
+buckets = [
+  { name = "guest", models = [], limits = [{ per = "day", unit = "requests", value = 10, reset = "00:00", src = "M" }] },
+]
+use = "Skip: 10 answers, then a daily limit; 15% pass."
+
+[[worker]]
+name = "venice"
+title = "venice (WRAPI guest)"
+kind = "guest"
+tier = "skip"
+buckets = [
+  { name = "guest", models = [], limits = [{ per = "day", unit = "requests", value = 7, reset = "00:00", src = "M" }] },
+]
+use = "Skip: 'Daily limit reached' after 7."
+
+[[worker]]
+name = "euria"
+title = "euria (WRAPI guest)"
+kind = "guest"
+tier = "skip"
+buckets = [
+  { name = "guest", models = [], limits = [{ per = "day", unit = "requests", value = 5, reset = "00:00", src = "M" }] },
+]
+use = "Skip: '5 daily messages'; reads 90K but fails the format."

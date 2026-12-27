@@ -1,4 +1,4 @@
-# ARMY: provider limits, ledger, queue, health
+# ARMY: provider limits, ledger, queue, health, workers, quota, job sizing
 
 `agentic army` is one view over every provider: live limits, the last known limits (ledger), the task queue
 derived from session boards, and health. Everything is scriptable with `--json`.
@@ -15,6 +15,56 @@ derived from session boards, and health. Everything is scriptable with `--json`.
 | `provider list` | registered providers, kind, whether their key env var is set (never its value), last known state |
 | `provider probe [name...]` | probe now (all when no name), update the ledger, detailed view |
 | `provider limits <name>` | ledger and documented limits of one provider |
+
+## Workers, quota ledger and job sizing
+
+The former standalone `army` tool lives here too (`internal/army/{roster,quota,plan,config,cli,tui}`); `army`
+on PATH can be a one-line shim `exec agentic army "$@"`. Its ledger view was `army status`; here it is
+`army quota` (`status` probes providers).
+
+| Command | What it does |
+|---|---|
+| `army roster [--kind K] [--tier T] [--all] [--builtin]` | the workers (local models, API free tiers, guest web chats, agent CLIs): kind, tier, status, limits, window, latency, quality; `--builtin` prints the built-in TOML (start of an overlay) |
+| `army show WORKER` | one worker's card: buckets, model aliases, limits with source tags, notes, script snippet |
+| `army plan PATH… [flags]` | size a bulk job: per worker the scarce unit, pack size, requests, quota days and ETA; recommends strong workers for the top items and the fastest good one for the mass |
+| `army take WORKER[/KEY] [BUCKET\|MODEL] [-n N] [-t TOKENS] [--wait]` | ask the quota ledger before a quota'd call: spends only if every limit of the bucket has room, picks the key with the most room, prints it |
+| `army free WORKER/KEY [BUCKET]` | give back a take whose call failed without being counted |
+| `army mark WORKER/KEY [BUCKET] --retry-after D \| --until T \| --daily` | record a provider refusal (429): the bucket stays closed until then, so a restart never repeats a refused call |
+| `army quota [WORKER] [--all]` | the quota ledger: used / limit per key, bucket and limit; resets; closed buckets |
+| `army events [WORKER] [--op OP] [-n N]` | the append-only event log: take, deny, free, mark, reset |
+| `army reset WORKER[/KEY] [BUCKET] --yes` | forget quota ledger entries |
+| `army preflight` | free checks: ledger lock, roster, optional gemini-ledger import, Ollama loaded models, WRAPI |
+| `army config [path\|show\|init]` | effective config; `init` writes a commented starter (never overwrites) |
+| `army tui` | live view: roster, quota ledger (5 s refresh), plan, events; `--render --size 120x36 --keys tab` prints one frame |
+
+Exit codes of these: `0` ok, `1` error, `2` usage, `3` take: no room now (stderr says until when), `4` take: the
+request can never pass this bucket.
+
+```sh
+key=$(agentic army take gemini gemini-3.8-flash -t "$tokens") || exit
+# on HTTP 429: agentic army mark "gemini/$key" gemini-3.8-flash --retry-after "${delay}s" --reason "$quota_id"
+# on 5xx:      agentic army free "gemini/$key" gemini-3.8-flash   (503 "high demand" is not a quota)
+agentic army plan ~/data/chats --lines --lang pl --levels 2 --deadline 12h
+```
+
+Plan formulas: `pack = min((window or tokens/min − prompt) / p90 item, output / answer, max_pack)`,
+`requests = ⌈items / pack⌉ × levels × retry_factor (1.15)`, quota days from what the ledger says is left now and per
+day. Flags: `--lines` (JSONL items), `--ext`, `--lang code|pl|en`, `--prompt FILE`/`--prompt-chars`,
+`--answer-tokens`, `--levels`, `--deadline`, `--private` (nothing leaves the machine), `--allow-unknown`, `--paid`,
+`--only a,b`, `--max-pack`, `--top-share`.
+
+Files (unchanged from the standalone tool, so scripts keep working):
+
+- quota ledger `$XDG_STATE_HOME/army/ledger.json` (`ARMY_LEDGER` / `--ledger`), `flock` on `ledger.json.lock`,
+  replaced atomically; events in `ledger-events.jsonl` (rotated at 4 MiB). Day limits roll over at their reset time
+  (`09:00` config zone or `00:00 UTC`), month limits on their day, minute limits each clock minute.
+- config `$XDG_CONFIG_HOME/army/config.toml` (`--config`): roster and ledger paths, `atomic_ledger` (read-only import
+  of a `gemini-ledger.json` of `"IDX|model": unix_until`; empty = off, the default), time zone, retry factor, pack cap,
+  minimum quality, top share, prompt/answer sizes, chars per token, colors.
+- roster overlay `$XDG_CONFIG_HOME/army/roster.toml` (`ARMY_ROSTER` / `--roster`): a worker with a built-in name
+  replaces it whole, `disabled = true` drops it, new names are added. The built-in roster is generic (one key per
+  API worker, source tags `M` measured, `429` provider error, `DOC` docs, `C` computed, `?` unknown); real key ids,
+  accounts and private notes belong in the overlay.
 
 ## Providers, env vars and what a probe costs
 

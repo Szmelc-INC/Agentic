@@ -10,7 +10,7 @@
       version = "0.4.0";
       # One module, one vendor tree: both packages share the hash.
       # Recompute after changing go.mod/go.sum (no nix needed): see docs/claude-budget.md.
-      vendorHash = "sha256-Cn9xmSl9wXP2ch4VNG+45YpvHR2zw2TQcDew3Y52+4Y=";
+      vendorHash = "sha256-rIAXf+3XDxk5X+rbp3CJyjkm6RYPMVnaFPmgbSksfb0=";
     in
     {
       packages = forAll (pkgs: rec {
