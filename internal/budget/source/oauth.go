@@ -41,7 +41,7 @@ type OAuthSource struct {
 	Creds   string        // credentials file ("" = CredentialsPath())
 	URL     string        // endpoint ("" = UsageURL; tests point it elsewhere)
 	Cache   string        // cache file ("" = no cache)
-	TTL     time.Duration // cache lifetime
+	TTL     time.Duration // cache lifetime (at least MinGap)
 	Timeout time.Duration // request timeout (default 10s)
 	Client  *http.Client  // nil = http.DefaultClient
 	Samples string        // append every live reading here (JSONL, "" = off)
@@ -84,16 +84,28 @@ func (o *OAuthSource) token(now time.Time) (string, error) {
 	return c.OAuth.AccessToken, nil
 }
 
-// Read implements Source.
+// Read implements Source. fresh skips the TTL but not MinGap: the endpoint
+// allows few requests. After a 429 nothing is sent until the backoff ends;
+// meanwhile the last good reading (up to HoldGood old) is returned as cached,
+// then ErrRateLimited.
 func (o *OAuthSource) Read(ctx context.Context, now time.Time, fresh bool) (calc.Reading, error) {
-	if !fresh && o.Cache != "" && o.TTL > 0 {
-		if r, ok := readCache(o.Cache, o.TTL, now, OAuthSrc); ok {
-			return r, nil
-		}
+	ttl := max(o.TTL, MinGap)
+	if fresh {
+		ttl = MinGap
+	}
+	if r, ok := o.recent(ttl, now); ok {
+		return r, nil
 	}
 	tok, err := o.token(now)
 	if err != nil {
 		return calc.Reading{}, err
+	}
+	defer o.lock()()
+	if r, ok := o.recent(ttl, now); ok { // another process read it while we waited
+		return r, nil
+	}
+	if b, held := o.loadBackoff(now); held {
+		return o.lastGood(now, time.Unix(b.Until, 0))
 	}
 	timeout := o.Timeout
 	if timeout <= 0 {
@@ -127,6 +139,9 @@ func (o *OAuthSource) Read(ctx context.Context, now time.Time, fresh bool) (calc
 	if err != nil {
 		return calc.Reading{}, fmt.Errorf("usage endpoint: %w", err)
 	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return o.lastGood(now, o.limited(resp.Header, now))
+	}
 	if resp.StatusCode != http.StatusOK {
 		msg := strings.TrimSpace(string(body))
 		if len(msg) > 200 {
@@ -141,8 +156,17 @@ func (o *OAuthSource) Read(ctx context.Context, now time.Time, fresh bool) (calc
 	_ = Record(body, now, o.Samples, o.Keys)
 	if o.Cache != "" {
 		_ = writeCache(o.Cache, r)
+		_ = os.Remove(o.backoffPath())
 	}
 	return r, nil
+}
+
+// lastGood stands in for a rate-limited reading.
+func (o *OAuthSource) lastGood(now, until time.Time) (calc.Reading, error) {
+	if r, ok := o.recent(HoldGood, now); ok {
+		return r, nil
+	}
+	return calc.Reading{}, fmt.Errorf("%w, next try %s", ErrRateLimited, until.Format("15:04:05"))
 }
 
 type usageWindow struct {

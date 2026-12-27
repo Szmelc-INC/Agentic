@@ -54,7 +54,7 @@ type Plan struct {
 type Config struct {
 	Source      string    `json:"source"`            // auto | free | oauth | probe | snapshots
 	OAuthCreds  string    `json:"oauth_credentials"` // Claude Code credentials file ("" = default)
-	OAuthCacheS int       `json:"oauth_cache_s"`     // usage-endpoint cache lifetime, seconds
+	OAuthCacheS int       `json:"oauth_cache_s"`     // usage-endpoint cache lifetime, seconds (at least 170)
 	Snapshots   string    `json:"snapshots"`         // snapshots.jsonl written by the hook
 	StateFile   string    `json:"state_file"`        // watch dedupe state
 	ProbeCache  string    `json:"probe_cache"`       // last probe result
@@ -154,7 +154,7 @@ func Default() Config {
 		StateFile:   filepath.Join(DataDir(), "watch-state.json"),
 		ProbeCache:  filepath.Join(CacheDir(), "probe.json"),
 		ProbeCacheS: 300,
-		OAuthCacheS: 60,
+		OAuthCacheS: 180,
 		ClaudeCmd:   "claude",
 		NotifyCmd:   "dc-notify",
 		Thresholds:  r.Thresholds,

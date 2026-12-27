@@ -198,7 +198,7 @@ func NewRoot() *cobra.Command {
 	pf.StringVar(&e.file, "file", "", "snapshots file (default from config)")
 	pf.BoolVar(&e.noColor, "no-color", false, "disable colors (also NO_COLOR)")
 	pf.StringVar(&e.src, "source", "", "data source: auto|free|oauth|probe|snapshots (default from config: auto)")
-	pf.BoolVar(&e.fresh, "fresh", false, "skip the live caches (one new oauth/probe request)")
+	pf.BoolVar(&e.fresh, "fresh", false, "skip the live caches (oauth: a reading under 3 min old is still reused, the endpoint is rate limited)")
 	_ = root.RegisterFlagCompletionFunc("source", func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
 		return source.Names, cobra.ShellCompDirectiveNoFileComp
 	})

@@ -6,7 +6,8 @@
 //     exact. The token is only sent to that endpoint, never printed, logged
 //     or cached, and never refreshed (refreshing would rotate it under
 //     Claude Code). An expired or missing token is an error, so auto falls
-//     through to the probe.
+//     through to the probe. The endpoint allows about 30 reads per hour, so
+//     requests keep MinGap apart and stop for a while after a 429.
 //   - probe: one tiny live request (`claude -p ok --model haiku ...`) whose
 //     stream-json output carries a rate_limit_event with both windows. It is
 //     the accurate one and is cached for a few minutes.
@@ -20,6 +21,7 @@ package source
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -41,7 +43,7 @@ var Names = []string{Auto, Free, OAuth, Probe, Snapshots}
 // Source yields the current reading of both windows.
 type Source interface {
 	Name() string
-	// Read returns the reading at now. fresh skips any cache.
+	// Read returns the reading at now. fresh skips the cache (oauth: down to MinGap).
 	Read(ctx context.Context, now time.Time, fresh bool) (calc.Reading, error)
 }
 
@@ -77,6 +79,9 @@ func (f *Fallback) Read(ctx context.Context, now time.Time, fresh bool) (calc.Re
 		return r, nil
 	}
 	f.Err = err
+	// A rate limit can last most of an hour: a caller that always asks for
+	// fresh numbers must not turn it into one paid probe per call.
+	fresh = fresh && !errors.Is(err, ErrRateLimited)
 	r, err2 := f.Secondary.Read(ctx, now, fresh)
 	if err2 != nil {
 		return r, fmt.Errorf("%s: %v; %s: %w", f.Primary.Name(), err, f.Secondary.Name(), err2)

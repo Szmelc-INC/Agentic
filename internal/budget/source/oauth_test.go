@@ -102,8 +102,11 @@ func TestOAuthRead(t *testing.T) {
 	if strings.Contains(string(b), "tok-123") {
 		t.Fatal("token leaked into cache")
 	}
-	if _, err := o.Read(context.Background(), now, true); err != nil || hits.Load() != 2 {
-		t.Fatalf("fresh: %v hits %d", err, hits.Load())
+	if r, err := o.Read(context.Background(), now.Add(time.Minute), true); err != nil || !r.Cached || hits.Load() != 1 {
+		t.Fatalf("fresh within MinGap: %v hits %d", err, hits.Load())
+	}
+	if r, err := o.Read(context.Background(), now.Add(MinGap), true); err != nil || r.Cached || hits.Load() != 2 {
+		t.Fatalf("fresh after MinGap: %v hits %d", err, hits.Load())
 	}
 }
 
