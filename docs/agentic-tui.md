@@ -58,8 +58,8 @@ One color per provider in every tab and section (`internal/agentic/tui/palette.g
 `"colors": {"providers": {"zai": "#e0b84c"}}`.
 
 Tabs: Status (providers with 5h/7d gauges, tier and max agents, running agents = `doing` tasks with a runner other
-than `main`, with the last line of `logs/<runner>.md`), Sessions (table; `enter` opens the board: tasks, `GOALS.md`,
-last 3 lines of each `logs/*.md`; `esc` back). Profiles (M3), Backups (M4) and ARMY (M5) have their own screens; Centrala (60) lists [centrala](centrala.md) workspaces: `enter` resumes one in claude (the TUI suspends meanwhile), `d` marks it done. `centrala tui` opens straight on that tab. Autopilot (70) shows the [worker pool](agentic-autopilot.md): `p` pauses or resumes, `m` next mode, `+`/`-` worker cap, `t` tick now, `x` stops the selected worker after a confirmation. Tasks (80, key `8`) is the SZTAB board: four views (`←`/`→` or `[`/`]`): **Queue** (running work first, then every
+than `main`, with the last line of `logs/<runner>.md`), Sessions (every agent's sessions, see below; `b` flips to
+the project's `.sessions/` boards: `enter` opens one: tasks, `GOALS.md`, last 3 lines of each `logs/*.md`; `esc` back). Profiles (M3), Backups (M4) and ARMY (M5) have their own screens; Centrala (60) lists [centrala](centrala.md) workspaces: `enter` resumes one in claude (the TUI suspends meanwhile), `d` marks it done. `centrala tui` opens straight on that tab. Autopilot (70) shows the [worker pool](agentic-autopilot.md): `p` pauses or resumes, `m` next mode, `+`/`-` worker cap, `t` tick now, `x` stops the selected worker after a confirmation. Tasks (80, key `8`) is the SZTAB board: four views (`←`/`→` or `[`/`]`): **Queue** (running work first, then every
 lane's queue in the autopilot's rank order, with lane, place `#N`, `⏸ unit` when parked on a long job and the lane's
 state), **Not queued** (every other open task with the reason: blocked and on what, doing by someone else, no
 `autopilot` tag, open deps; from `autopilot.Config.NotQueued`, which mirrors the ranker), **Done** (done and dropped,
@@ -105,3 +105,40 @@ Messages from background loads reach only the active tab, unless they implement 
 The TUI changes no config files except through `F3` `u` (restores the newest workspace settings backup, like
 `centrala perm undo`); the other files it writes are the ARMY ledger (`$XDG_DATA_HOME/agentic/ledger.json`), like `agentic army status`, and a workspace's `MISSION.md` when you press `d` on the Centrala tab, and SZTAB through `sz` on the Tasks tab, and the autopilot state files behind the keys of its tab and of `F12` (mode, caps, pause, escalation, lane switches,
 regulator). Data loads in a `tea.Cmd`, so the UI never blocks on a slow provider.
+
+## Sessions: every agent, everywhere
+
+The Sessions tab (and `agentic sessions`) lists the sessions of every agent harness on this machine, newest first,
+one color per harness (the palette above; centrala and autopilot rows are Claude sessions, in Claude's color, with
+the kind after a slash). Discovery (`internal/agentsess`) reads only bounded parts of files and never writes:
+
+| harness | read from | resumed with (in the session's directory) |
+|---|---|---|
+| claude | `~/.claude/projects/*/*.jsonl` (head + tail: cwd, custom title, first prompt) | `claude --resume ID` |
+| codex | `~/.codex/sessions/**/rollout-*.jsonl`, names from `session_index.jsonl` (`$CODEX_HOME`) | `codex resume ID` |
+| gemini | `~/.gemini/tmp/<project>/chats/session-*.json[l]`; project = `projects.json` name, sha256 of the path or `.project_root` | `gemini --resume UUID` |
+| zcode | `~/.zcode/v2/sessions/*/sess_*.json` (the leading `meta` only) | `zcode --resume sess_…` |
+| wrapi | `~/.local/state/wrapi/agents/*/{run,status}.json` (agent runs; chats are not resumable) | `wrapi agent resume ID`; a running run opens `wrapi agent log ID -f` |
+| local | WrAPI runs whose directory is under `~/.local/share/agentic/local-lane` | as wrapi |
+| claude/centrala, claude/autopilot | `~/.centrala/ws/*` (`$CENTRALA_ROOT`): one row per workspace, folding its Claude sessions; workers are `-ap-t-` workspaces | centrala's own launch line with `--resume` of the newest session (`--continue` if none) and its env |
+
+Keys: `enter` resumes the selected session in a **new window**: a tmux window inside tmux, else a new terminal
+window; `o` resumes it here (the TUI suspends); `t` steps the harness filter (all, claude, codex, gemini, zcode,
+wrapi, local, centrala, autopilot); `/` filters by words in harness, kind, id, title, cwd or status; `R` rescans
+(also on showing the tab after a minute). A session written to in the last 2 minutes (a WrAPI run: status
+`running`) shows `●`; `enter` on it first warns and opens a second window only on a second `enter`. Nothing
+running is ever stopped. A session whose directory is gone is a flash, not a launch.
+
+Where `enter` opens: `AGENTIC_SESSIONS_OPEN=auto|tmux|terminal|here` (default auto). The terminal is
+`AGENTIC_TERMINAL`, a template with `{cwd}`, `{title}` and `{argv}` (e.g. `"kitty --directory {cwd} {argv}"`), else
+`$TERMINAL`, else the first of kitty, foot, alacritty, wezterm, ghostty, konsole, gnome-terminal, xterm.
+
+```
+agentic sessions                         # table, newest first
+agentic sessions --harness codex,gemini  # only these (harnesses or kinds)
+agentic sessions T-0324 --json           # query words, JSON
+agentic sessions open 4b62b294           # id, id prefix or harness:id; --mode here|tmux|terminal, --dry-run
+```
+
+Known gaps: the szmelc-mem session index is not used (a full scan of ~1000 sessions takes about a second, in the
+background); Codex archived sessions and zcode CLI-only sessions (`~/.zcode/cli/db`) are not listed.
