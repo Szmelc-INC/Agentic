@@ -133,7 +133,8 @@ Two workers in a row that fail within 5 minutes stop the autopilot and send a no
 | `wrapi clean ID`, `wrapi stop\|start`, `wrapi max [N]` | remove a reviewed task's lane dirs; pause/resume the lane; lane cap |
 | `local [status]`, `local sync`, `local clean ID`, `local stop\|start`, `local max [N]` | the local lane: gate, runs, queue; follow the gate now; dirs; spawning; cap |
 | `agentic gpu-gate [status\|wait\|watch\|override on\|off\|auto]` | the GPU quiet gate (see [below](#gpu-gate)) |
-| `agentic tui --tab autopilot` | the same data live, with keys for the switches |
+| `tui [--refresh D]` (alias `control`) | `agentic tui` on the Autopilot tab: the same data live; keys p pause/resume, t tick, m mode, +/- cap, j/k + x stop a worker |
+| `view [budget\|workers\|queue\|log\|all] [--watch D]` | print one panel; `--watch` redraws it in place, clipped to the terminal (a tmux/ultui pane; `loop PANEL SECONDS` is the old spelling) |
 | `config [--init]`, `prompt NAME` | effective config, prompt templates |
 | `hook pre\|EVENT` | Claude Code hooks; `hook pre` exits with 2 to refuse a tool call: escalating commands (plus deny JSON), anything but checkpoints during a hold |
 
