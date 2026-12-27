@@ -1029,12 +1029,7 @@ func tuiCmd(e *env) *cobra.Command {
 			"  army tui --render --size 120x40 --keys tab,tab   # one plain frame, for tests",
 		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
-			m := tui.New(tui.Deps{
-				Cfg: e.cfg, Styles: e.st, Roster: e.r, Loc: e.loc, Now: e.now,
-				View:     e.view,
-				Status:   StatusTable,
-				PlanText: PlanText,
-			})
+			m := tui.New(e.deps())
 			if render {
 				var w, h int
 				if n, err := fmt.Sscanf(size, "%dx%d", &w, &h); n != 2 || err != nil || w < 40 || h < 10 {
@@ -1053,6 +1048,25 @@ func tuiCmd(e *env) *cobra.Command {
 	c.Flags().StringVar(&size, "size", "120x36", "frame size for --render")
 	c.Flags().StringVar(&keys, "keys", "", "keys pressed before the frame (comma list: tab,down,enter,f1,:plan x,…)")
 	return c
+}
+
+func (e *env) deps() tui.Deps {
+	return tui.Deps{
+		Cfg: e.cfg, Styles: e.st, Roster: e.r, Loc: e.loc, Now: e.now,
+		View:     e.quietView,
+		Status:   StatusTable,
+		PlanText: PlanText,
+	}
+}
+
+// TUIDeps loads the config and roster (default files and env) for a TUI that
+// shows the army views inside its own frame.
+func TUIDeps() (tui.Deps, error) {
+	e := &env{now: time.Now}
+	if err := e.load(); err != nil {
+		return tui.Deps{}, err
+	}
+	return e.deps(), nil
 }
 
 func splitKeys(s string) []string {
