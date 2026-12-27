@@ -22,6 +22,7 @@ type fakeRouter struct {
 	fail    bool    // chat answers HTTP 500
 	chats   atomic.Int32
 	prompts []string
+	pins    []string // X-Freellm-Fallback/-Forever of each chat
 }
 
 func (f *fakeRouter) serve(t *testing.T) *httptest.Server {
@@ -47,6 +48,7 @@ func (f *fakeRouter) serve(t *testing.T) *httptest.Server {
 				http.Error(w, "upstream down", http.StatusInternalServerError)
 				return
 			}
+			f.pins = append(f.pins, r.Header.Get("X-Freellm-Fallback")+"/"+r.Header.Get("X-Freellm-Forever"))
 			f.prompts = append(f.prompts, in.Model+"|"+in.Messages[0].Content)
 			w.Header().Set("X-Freellm-Routed-Via", "google/gemini-2.5-flash")
 			_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"Hello from the router."}}],` +
@@ -228,6 +230,18 @@ func TestProviderLanes(t *testing.T) {
 	}
 	if !e.St.Has("router/glm.last") {
 		t.Fatal("no router-glm/last")
+	}
+	// pinned: a provider lane forbids fallback, router_lane does not
+	if len(fr.pins) != 1 || fr.pins[0] != "off/on" {
+		t.Fatalf("provider lane headers: %q", fr.pins)
+	}
+	if _, err := e.RouterRun(context.Background(), e.Cfg.Router, q("T-0012", "via-router")); err != nil || fr.pins[1] != "/" {
+		t.Fatalf("router_lane must not be pinned: %v %q", err, fr.pins)
+	}
+	zai := glm
+	zai.Provider = "zai"
+	if _, err := e.RouterRun(context.Background(), zai, q("T-0013", "autopilot-glm")); err == nil || !strings.Contains(err.Error(), "not by provider zai") {
+		t.Fatalf("answer from another provider accepted: %v", err)
 	}
 	_ = e.SetRouter(glm, false)
 	if !e.St.Has("router/glm.stopped") || e.St.Has("router/stopped") {

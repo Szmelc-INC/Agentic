@@ -260,6 +260,7 @@ type RouterAPI interface {
 type HTTPRouter struct {
 	URL    string
 	Client *http.Client
+	Pin    bool // only the asked model: wait out its cooldowns (until ctx ends), never fall back to another provider
 }
 
 func (h HTTPRouter) do(req *http.Request, out any) (http.Header, error) {
@@ -291,6 +292,10 @@ func (h HTTPRouter) Chat(ctx context.Context, model, prompt string, maxTokens in
 		return RouterReply{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if h.Pin {
+		req.Header.Set("X-Freellm-Fallback", "off")
+		req.Header.Set("X-Freellm-Forever", "on")
+	}
 	var out struct {
 		Via     string `json:"freellm_via"`
 		Choices []struct {
@@ -325,11 +330,17 @@ func (e *Engine) routerOn() bool {
 }
 
 // api is the lane's router client: e.Router for router_lane's URL, else a new client for the lane's own.
+// Provider lanes are pinned: a fallback would spend another provider's quota.
 func (e *Engine) api(r Router) RouterAPI {
-	if r.URL == "" || r.URL == e.Cfg.Router.URL {
-		return e.Router
+	api := e.Router
+	if r.URL != "" && r.URL != e.Cfg.Router.URL {
+		api = HTTPRouter{URL: r.URL, Client: &http.Client{}}
 	}
-	return HTTPRouter{URL: r.URL, Client: &http.Client{}}
+	if h, ok := api.(HTTPRouter); ok && r.Name != "" {
+		h.Pin = true
+		return h
+	}
+	return api
 }
 
 // RouterGuard is the meter verdict of lane r: "ok", "hold" (no new runs) or
@@ -435,6 +446,9 @@ func (e *Engine) routerDo(ctx context.Context, r Router, t Task, prompt string) 
 	rep, err := e.api(r).Chat(ctx, r.Model, prompt, r.MaxTokens)
 	if err != nil {
 		return "", err
+	}
+	if r.Name != "" && rep.Via != "" && !strings.HasPrefix(rep.Via, r.Provider+"/") {
+		return "", fmt.Errorf("answered by %s, not by provider %s", rep.Via, r.Provider)
 	}
 	dir := filepath.Join(r.OutDir, t.ID)
 	out := filepath.Join(dir, fmt.Sprintf("%d.md", start.Unix()))
