@@ -19,6 +19,7 @@ import (
 type fakeRouter struct {
 	status  string  // totals status
 	used    float64 // fraction of rpd used
+	fail    bool    // chat answers HTTP 500
 	chats   atomic.Int32
 	prompts []string
 }
@@ -42,6 +43,10 @@ func (f *fakeRouter) serve(t *testing.T) *httptest.Server {
 			}
 			_ = json.NewDecoder(r.Body).Decode(&in)
 			f.chats.Add(1)
+			if f.fail {
+				http.Error(w, "upstream down", http.StatusInternalServerError)
+				return
+			}
 			f.prompts = append(f.prompts, in.Model+"|"+in.Messages[0].Content)
 			w.Header().Set("X-Freellm-Routed-Via", "google/gemini-2.5-flash")
 			_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"Hello from the router."}}],` +
@@ -115,7 +120,6 @@ func TestRouterTick(t *testing.T) {
 	}
 	// guards: hold file, meter status, hold and kill fractions
 	for name, set := range map[string]func(){
-		"hold":     func() { _ = e.St.Touch("hold") },
 		"stopped":  func() { _ = e.SetRouter(false) },
 		"cooldown": func() { f.status = "cooldown" },
 		"used":     func() { f.used = 0.95 },
@@ -138,6 +142,25 @@ func TestRouterTick(t *testing.T) {
 	e.routerTick(context.Background(), rt.tasks)
 	if !e.St.Has("router/stopped") {
 		t.Fatal("kill: the lane did not stop itself")
+	}
+	// the Claude budget hold does not stop the lane (it runs outside that budget)
+	_ = e.St.Remove("router/stopped")
+	_ = e.St.Touch("hold")
+	f.used = 0
+	if v, why := e.RouterGuard(context.Background()); v != "ok" {
+		t.Fatalf("hold file gated the router lane: %s", why)
+	}
+	// a failed run leaves the lane at once (no retry loop every tick)
+	f.fail = true
+	if _, err := e.RouterRun(context.Background(), q("T-0004", "via-router")); err == nil {
+		t.Fatal("want the HTTP 500")
+	}
+	last = rt.sets[len(rt.sets)-1]
+	if !strings.HasPrefix(last, "T-0004 status=todo assignee= tags=autopilot,via-router-failed |") {
+		t.Fatalf("failed set: %s", last)
+	}
+	if e.Cfg.Router.takes(Task{ID: "T-0004", Kind: "task", Status: "todo", Tags: []string{"autopilot", "via-router-failed"}}) {
+		t.Fatal("a failed task is still on the lane")
 	}
 	if _, err := e.RouterRun(context.Background(), priv); err == nil {
 		t.Fatal("private task sent to the router")

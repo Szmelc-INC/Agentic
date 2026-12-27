@@ -293,10 +293,12 @@ default `via-router`) run as one chat completion on a non-Claude provider throug
 (`url`, default `http://127.0.0.1:8788/v1`; `model` `auto` or a model it lists). The router holds
 every key; the lane sends none. v1 is text only: the answer goes to `<out_dir>/<ID>/<epoch>.md`
 (default `~/.local/share/agentic/router-lane/out`) and the task log, then the task goes back to
-Claude tagged `verify` and `via-router-done`. Never private tasks, never a push. Runs are
+Claude tagged `verify` and `via-router-done`; a failed run leaves the lane at once (tag
+`via-router-failed`, no retries). Never private tasks, never a push. Runs are
 synchronous in the tick, at most `max` per tick, each under `timeout`.
 
-Guards before every run: the autopilot `hold`, `agentic autopilot router stop`, and the usage
+Guards before every run (the Claude budget hold does not apply: the lane is outside that budget):
+`agentic autopilot router stop`, and the usage
 meter from `GET /v1/usage` (the `provider` row, or the totals row for `auto`): status must be `ok`,
 today's requests below `max_daily` (0 = no own cap), the used fraction of every limit the router
 knows below `hold`; at `kill` the lane stops itself and notifies. `agentic autopilot router` prints

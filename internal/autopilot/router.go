@@ -14,7 +14,7 @@ package autopilot
 // timeout), at most `max` per tick. Private tasks never go there: every
 // router provider is an outside site.
 //
-// Guards, before each run: the autopilot hold file, router/stopped, and the
+// Guards, before each run (the Claude budget hold does not apply): router/stopped, and the
 // meter: the metered provider (router_lane.provider, or the totals row for
 // model `auto`, where the router picks) must be status ok, below
 // router_lane.max_daily requests today (0 = no own cap), and below
@@ -41,6 +41,9 @@ import (
 
 // TagRouterDone marks a task the router lane did (the daily review spot-checks these).
 const TagRouterDone = "via-router-done"
+
+// TagRouterFailed marks a task whose router run failed (it left the lane).
+const TagRouterFailed = "via-router-failed"
 
 // LaneRouter is the router lane (see LaneOf).
 const LaneRouter = "router"
@@ -223,10 +226,7 @@ func (e *Engine) routerOn() bool { return e.Cfg.Router.Enabled && e.Router != ni
 // (the lane stops itself), with why.
 func (e *Engine) RouterGuard(ctx context.Context) (string, string) {
 	r := e.Cfg.Router
-	switch {
-	case e.St.Has("hold"):
-		return "hold", "autopilot hold"
-	case e.St.Has("router/stopped"):
+	if e.St.Has("router/stopped") { // the Claude budget hold does not apply: the lane is outside it
 		return "hold", "router lane stopped"
 	}
 	u, err := e.Router.Usage(ctx)
@@ -296,10 +296,21 @@ func (e *Engine) RouterRun(ctx context.Context, t Task) (string, error) {
 	d, _ := time.ParseDuration(r.Timeout)
 	rctx, cancel := context.WithTimeout(ctx, cmp.Or(d, 5*time.Minute))
 	defer cancel()
-	start := e.St.Now()
-	rep, err := e.Router.Chat(rctx, r.Model, prompt, r.MaxTokens)
+	out, err := e.routerDo(rctx, t, prompt)
+	if err != nil { // out of the lane at once: no retry loop; Claude (or a human) takes it
+		e.St.Log("router failed %s: %v", t.ID, err)
+		_ = e.Tasks.Set(ctx, t.ID, []string{"status=todo", "assignee=", "tags=" + strings.Join(e.routerRetag(t.Tags, TagRouterFailed), ",")},
+			"router lane failed: "+clip(err.Error(), 200)+" → off the lane")
+		return "", err
+	}
+	return out, nil
+}
+
+// routerDo is one request and its out file.
+func (e *Engine) routerDo(ctx context.Context, t Task, prompt string) (string, error) {
+	r, start := e.Cfg.Router, e.St.Now()
+	rep, err := e.Router.Chat(ctx, r.Model, prompt, r.MaxTokens)
 	if err != nil {
-		_ = e.Tasks.Set(ctx, t.ID, []string{"status=todo", "assignee="}, "router lane failed: "+clip(err.Error(), 200)+" → back to the queue")
 		return "", err
 	}
 	dir := filepath.Join(r.OutDir, t.ID)
@@ -315,14 +326,20 @@ func (e *Engine) RouterRun(ctx context.Context, t Task) (string, error) {
 	_ = e.St.Put("router/last", t.ID+" "+cmp.Or(rep.Via, "?")+" "+out)
 	e.St.Log("router done %s via %s → %s", t.ID, rep.Via, out)
 	_ = e.Tasks.Log(ctx, t.ID, fmt.Sprintf("router done via %s: %s — out: %s", cmp.Or(rep.Via, r.Model), clip(rep.Text, 300), out))
-	var tags []string
-	for _, g := range append(slices.Clone(t.Tags), e.Cfg.Tag, TagVerify, TagRouterDone) {
-		if !slices.Contains(r.Tags, g) && !slices.Contains(tags, g) {
-			tags = append(tags, g)
+	_ = e.Tasks.Set(ctx, t.ID, []string{"status=todo", "assignee=", "tags=" + strings.Join(e.routerRetag(t.Tags, TagVerify, TagRouterDone), ",")},
+		"router done → Claude verifies")
+	return out, nil
+}
+
+// routerRetag drops the lane tags (the task leaves the lane) and adds add.
+func (e *Engine) routerRetag(tags []string, add ...string) []string {
+	var out []string
+	for _, g := range append(slices.Clone(tags), add...) {
+		if !slices.Contains(e.Cfg.Router.Tags, g) && !slices.Contains(out, g) {
+			out = append(out, g)
 		}
 	}
-	_ = e.Tasks.Set(ctx, t.ID, []string{"status=todo", "assignee=", "tags=" + strings.Join(tags, ",")}, "router done → Claude verifies")
-	return out, nil
+	return out
 }
 
 // SetRouter turns starting router runs on or off (router/stopped).
