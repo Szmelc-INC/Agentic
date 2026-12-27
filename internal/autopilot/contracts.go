@@ -120,7 +120,7 @@ type WrapiStart struct {
 // WrapiEvent is one entry of a run log in its exact form (`wrapi agent log --json`).
 type WrapiEvent struct {
 	Time   time.Time `json:"time"`
-	Type   string    `json:"type"`  // action | result | note | wait | handover | done | session | error
+	Type   string    `json:"type"`  // action | result | note | wait | handover | move | done | session | error
 	Depth  int       `json:"depth"` // of a helper
 	OK     bool      `json:"ok"`    // of a result
 	Action *struct {
@@ -139,7 +139,9 @@ type WrapiAgents interface {
 	Log(ctx context.Context, run string, n int) ([]string, error)
 	Events(ctx context.Context, run string, n int) ([]WrapiEvent, error) // the same entries as Log, one per line
 	Drivers(ctx context.Context) ([]WrapiDriver, error)
-	Stop(ctx context.Context, run string) error    // a run whose driver refuses (it moves to another)
+	Stop(ctx context.Context, run string) error // a run whose driver refuses (it moves to another)
+	// Resume goes on with an ended or stalled run on another driver: same run id, dir and progress.
+	Resume(ctx context.Context, run string, s WrapiStart) error
 	Remove(ctx context.Context, w Workspace) error // only after a review
 }
 
