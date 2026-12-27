@@ -36,7 +36,7 @@ package autopilot
 // State, under <state_dir>/local/: runs.tsv (as the WrAPI lane's; status
 // active paused done failed fastfail handed dropped), max, stopped, fastfail,
 // open-since (first pass that saw the gate open), and per run: resumed.<run>
-// (when last resumed), resumes.<run> (resumes not yet seen running),
+// (when last resumed), resumes.<run> (resumes not yet seen running), paused.<run> (when the lane paused it),
 // seen/check/idle.<run> (stall clock: agent progress size, last look, open s).
 
 import (
@@ -57,6 +57,11 @@ import (
 const TagLocalDone = "via-local-done"
 
 const localResumeGrace = 180 // s: a resumed run may still look stopped this long
+
+// localStopGrace: `wrapi agent stop` only asks (the run's process polls for it
+// and may wait out a reply), so a run the lane paused may still list as
+// running this long; only after it is a running paused run "resumed outside".
+const localStopGrace = 300
 
 func hasAny(tags, want []string) bool {
 	return slices.ContainsFunc(tags, func(g string) bool { return slices.Contains(want, g) })
@@ -164,6 +169,7 @@ func (e *Engine) localSync(ctx context.Context, rows []laneRun, g gpugate.State,
 			}
 			rows[i].Status = "paused"
 			_ = e.St.Remove("local/check." + r.Run) // paused time is no stall
+			_ = e.St.Put("local/paused."+r.Run, now)
 			progress(r.Dir, "paused, GPU gate closed (%s); resumes when it opens", g.Reason)
 			e.St.Log("local pause %s run=%s (gate: %s)", r.Task, r.Run, g.Reason)
 		case g.Open && r.Status == "paused":
@@ -171,8 +177,11 @@ func (e *Engine) localSync(ctx context.Context, rows []laneRun, g gpugate.State,
 			case s == "done" || s == "failed": // finished just before: reconcile books it
 				rows[i].Status = "active"
 				continue
-			case s == "running" || s == "queued": // resumed outside the lane: adopt it as it is
-				rows[i].Status = "active"
+			case s == "running" || s == "queued":
+				if now-e.St.Int("local/paused."+r.Run, 0) < localStopGrace {
+					continue // the lane's own stop is still landing: neither adopt nor resume
+				}
+				rows[i].Status = "active" // resumed outside the lane: adopt it as it is
 				_ = e.St.Put("local/check."+r.Run, now)
 				progress(r.Dir, "running again (resumed outside the lane)")
 				e.St.Log("local adopt-resume %s run=%s", r.Task, r.Run)
@@ -270,7 +279,7 @@ func (e *Engine) localIdle(r laneRun, now int64) int64 {
 
 // localForget drops a run's per-run state (it ended).
 func (e *Engine) localForget(run string) {
-	_ = e.St.Remove("local/resumed."+run, "local/resumes."+run, "local/seen."+run, "local/check."+run, "local/idle."+run)
+	_ = e.St.Remove("local/resumed."+run, "local/resumes."+run, "local/paused."+run, "local/seen."+run, "local/check."+run, "local/idle."+run)
 }
 
 func (e *Engine) localOwned(t Task) bool {

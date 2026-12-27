@@ -204,6 +204,7 @@ func TestLocalResumeCap(t *testing.T) {
 // count; a new agent line resets the clock.
 func TestLocalStallWatchdog(t *testing.T) {
 	e, clk, rt, l, g, dir := healEngine(t)
+	e.Cfg.Local.Stall = "30m"
 	n := &recNotify{}
 	e.Notify = n
 	ctx := context.Background()
@@ -295,5 +296,32 @@ func TestAgentProgressIgnoresLaneLines(t *testing.T) {
 	appendFile(t, dir, "step 2\n")
 	if agentProgress(dir) == a || agentProgress(t.TempDir()) != -1 {
 		t.Fatal("agent line not counted / missing file not -1")
+	}
+}
+
+// `wrapi agent stop` only asks: the lane's own just-paused run still lists as
+// running through a flap. It is neither adopted nor booked as stopped outside;
+// once the stop lands it resumes normally, on the same attempt.
+func TestLocalStopLagThroughFlap(t *testing.T) {
+	e, clk, _, l, g, _ := healEngine(t)
+	ctx := context.Background()
+	l.stopLag = true
+	g.open, g.since = false, clk.t
+	_ = e.LocalSync(ctx)
+	clk.add(30 * time.Second)
+	g.open, g.since = true, clk.t
+	_ = e.LocalSync(ctx)
+	for range 3 {
+		clk.add(time.Minute)
+		_ = e.Tick(ctx)
+	}
+	if r := row(t, e, "loc-1"); r.Status != "paused" || len(l.resumes) != 0 || len(l.starts) != 0 {
+		t.Fatalf("stop landing: row %+v resumes %v starts %d", r, l.resumes, len(l.starts))
+	}
+	l.set("loc-1", "stopped") // the stop landed
+	clk.add(time.Minute)
+	_ = e.Tick(ctx)
+	if r := row(t, e, "loc-1"); r.Status != "active" || !slices.Equal(l.resumes, []string{"loc-1"}) || len(l.starts) != 0 {
+		t.Fatalf("after the stop: row %+v resumes %v starts %d", r, l.resumes, len(l.starts))
 	}
 }

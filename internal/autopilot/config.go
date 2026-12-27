@@ -201,7 +201,7 @@ func DefaultConfig() Config {
 		Local: Local{Enabled: false, Tags: []string{"via-local", "local"}, Private: true, Harness: "wrapi", Cmd: "wrapi",
 			Driver: "ollama-uncensored", Model: "srchmnmichael/Qwen3.8-Uncensored:q4_K_M", Steps: 0, Timeout: "4h", Patience: "10m",
 			Max: 1, Attempts: 2, Assignee: "local",
-			Stall: "30m", ResumeAfter: "60s", ResumeTries: 3,
+			Stall: "45m", ResumeAfter: "60s", ResumeTries: 3,
 			OutDir:   filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "local-lane", "out"),
 			Worktree: filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "local-lane", "wt")},
 		// The router lane is opt-in too: "router_lane": {"enabled": true}.

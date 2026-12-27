@@ -25,6 +25,7 @@ type fakeLocal struct {
 	live       bool
 	resumeErr  error
 	resumeNoop bool
+	stopLag    bool // Stop only asks: the run still lists as running until land()
 }
 
 func (f *fakeLocal) set(id, status string) {
@@ -58,7 +59,7 @@ func (f *fakeLocal) Start(_ context.Context, s LocalStart) (string, error) {
 func (f *fakeLocal) Runs(context.Context) ([]WrapiRun, error) { return f.runs, nil }
 func (f *fakeLocal) Stop(_ context.Context, id string) error {
 	f.stops = append(f.stops, id)
-	if f.live {
+	if f.live && !f.stopLag {
 		f.set(id, "stopped")
 	}
 	return nil
@@ -107,7 +108,7 @@ func TestLocalConfig(t *testing.T) {
 	l := DefaultConfig().Local
 	if l.Enabled || l.Max != 1 || l.Model != "srchmnmichael/Qwen3.8-Uncensored:q4_K_M" || l.Driver != "ollama-uncensored" || !l.Private ||
 		!slices.Equal(l.Tags, []string{"via-local", "local"}) || l.Assignee != "local" || l.Harness != "wrapi" ||
-		l.stallS() != 1800 || l.resumeAfter() != time.Minute || l.ResumeTries != 3 {
+		l.stallS() != 2700 || l.resumeAfter() != time.Minute || l.ResumeTries != 3 {
 		t.Fatalf("defaults: %+v", l)
 	}
 	f := filepath.Join(t.TempDir(), "autopilot.json")

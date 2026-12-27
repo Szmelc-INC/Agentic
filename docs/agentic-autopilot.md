@@ -269,7 +269,7 @@ busy while the gate is open and tasks wait. Opt-in:
 
 Defaults: `driver: "ollama-uncensored"` (`~/.config/wrapi/drivers/ollama-uncensored.json`), `model:
 "srchmnmichael/Qwen3.8-Uncensored:q4_K_M"` (19 GB; one tag for everything: a swap to another 17–23 GB model is slow),
-`max: 1`, `timeout: 4h`, `attempts: 2`, `tags: ["via-local", "local"]`, `stall: "30m"`, `resume_after: "60s"`,
+`max: 1`, `timeout: 4h`, `attempts: 2`, `tags: ["via-local", "local"]`, `stall: "45m"`, `resume_after: "60s"`,
 `resume_tries: 3`. **Never more than one local run**: keep `max`
 at 1 and run nothing else on the GPU beside the lane.
 
@@ -286,7 +286,7 @@ at 1 and run nothing else on the GPU beside the lane.
     failed → next attempt). A paused run resumed by hand is adopted as running. A resume that never gets the run
     running (the command fails, or it stops again) is retried `resume_tries` times (default 3), then the run fails.
     (A run stopped by hand *while paused* looks like the lane's own pause and is resumed: stop the task instead.)
-  - *Stall watchdog*: `stall` (default `30m`, `"0"` = off) of open-gate time without new agent lines in
+  - *Stall watchdog*: `stall` (default `45m`: healthy runs had gaps up to 21 min between agent lines; `"0"` = off) of open-gate time without new agent lines in
     `progress.md` → `wrapi agent stop`, failed, a `warn` notification, then the next attempt (same driver: the lane
     has one) or Claude. Blank lines, the lane's own `HH:MM:SS lane:` paragraphs, paused or closed time and the harness
     step count do not count (a looping model steps without progress; the T-0290 run sat 6.5 h at 710 steps).
