@@ -24,6 +24,8 @@ import (
 // kill limits stay the guard. A new 5h window (its reset time moved; a drop in usage alone is not one)
 // and a first run without state restart at level 1; more than two direction reversals
 // in one window freeze the level until the next window.
+//
+// pace.go derives the ratio and the ladder cut for each step (measured ratio, speedrun).
 
 // Level is one step of the ladder.
 type Level struct {
@@ -115,11 +117,14 @@ func (c Config) regulateStep(st RegState, s RegSample, running int, ratio float6
 	win := window(s)
 	first := st.Last.At == 0
 	if first || abs64(win-st.Window) > 1800 {
-		d.To, d.Why = 1, "new 5h window → default level"
+		d.To, d.Why = min(1, top), "new 5h window → default level"
 		if first {
 			d.Why = "first sample → default level"
 		}
-		return RegState{Level: 1, Window: win, Last: s}, d
+		if c.speedrun > 0 {
+			d.To, d.Why = top, "speedrun → top level"
+		}
+		return RegState{Level: d.To, Window: win, Last: s}, d
 	}
 	if s.U5+0.02 < st.Last.U5 { // no rate to measure: start again from the corrected reading
 		d.Why = "usage dropped inside the same 5h window (sensor correction) → keep the level"
@@ -134,6 +139,10 @@ func (c Config) regulateStep(st RegState, s RegSample, running int, ratio float6
 	t5, t7 := float64(s.M5)/60, math.Max(s.H7, 0.1)
 	d.Measured = true
 	d.Rate = math.Max(0, s.U5-st.Last.U5) / dt
+	if c.speedrun > 0 { // land before the allowance expires, not at a later 5h reset
+		t5 = math.Min(t5, c.speedrun)
+		t7 = math.Min(t7, c.speedrun)
+	}
 	d.Proj = s.U5 + d.Rate*t5
 	d.Target = math.Min(l.Land5, s.U5+(1-s.U7)/ratio/t7*math.Min(t5, t7))
 	st.Last = s
@@ -150,6 +159,9 @@ func (c Config) regulateStep(st RegState, s RegSample, running int, ratio float6
 		d.Why = "under target, but fewer workers run than allowed (queue or budget starved)"
 	case gap > l.Band5:
 		dir, d.Why = 1, "under target"
+		if c.speedrun > 0 {
+			dir, d.Why = top-st.Level, "under target, speedrun"
+		}
 	case gap < -l.Band5:
 		dir, d.Why = -1, "over target"
 		if d.Proj >= l.Hold5 && t5 > 1 {
@@ -189,7 +201,8 @@ func (e *Engine) Regulate(ctx context.Context, p plan.Result, running int, force
 		return RegDecision{From: st.Level, To: st.Level, Why: "stale sensor"}, true
 	}
 	s := RegSample{At: now.Unix(), U5: p.U5, U7: p.U7, H7: p.H7, M5: p.M5}
-	st, d := e.Cfg.regulateStep(st, s, running, e.Cfg.ratioAt(now))
+	cfg, ratio := e.autoPace(ctx, p)
+	st, d := cfg.regulateStep(st, s, running, ratio)
 	b, _ := json.Marshal(st)
 	_ = e.St.Put("regulate.json", string(b))
 	lv := Ladder[d.To]

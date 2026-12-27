@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"github.com/Szmelc-INC/Agentic/internal/budget/alert"
 	"github.com/Szmelc-INC/Agentic/internal/budget/config"
 	"github.com/Szmelc-INC/Agentic/internal/budget/events"
+	"github.com/Szmelc-INC/Agentic/internal/budget/promo"
 	"github.com/Szmelc-INC/Agentic/internal/budget/snap"
 )
 
@@ -85,5 +87,42 @@ func TestWatchEvents(t *testing.T) {
 	}
 	if _, ok := events.LoadMeasured(config.RegimePath(), now, time.Hour); ok {
 		t.Error("ratio published as confirmed from 4 samples")
+	}
+}
+
+// An announced promo has no effect until the ratio changes too (or the owner
+// confirms it); a running confirmed one is not replaced.
+func TestWatchPromo(t *testing.T) {
+	e, _ := testEnv(t, "free", nil, nil)
+	e.cfg.NotifyCmd = "true"
+	now := time.Date(2026, 12, 27, 8, 0, 0, 0, time.Local)
+	page := "2x usage until January 3, 2027"
+	e.fetch = func(_ context.Context, u string) ([]byte, error) {
+		if strings.HasSuffix(u, "sitemap.xml") {
+			return []byte("<loc>https://claude.com/blog/double-usage-" + fmt.Sprint(len(page)) + "</loc>"), nil
+		}
+		return []byte(page), nil
+	}
+	step := func(now, changed time.Time) promo.Promo {
+		t.Helper()
+		if n, err := e.watchPromo(now, changed, false); n != 0 || err != nil {
+			t.Fatal(n, err)
+		}
+		st, err := promo.Load(config.PromoPath())
+		if err != nil || st.Current == nil {
+			t.Fatal(st, err)
+		}
+		return *st.Current
+	}
+	if p := step(now, time.Time{}); p.Active(now) || p.Factor != 2 || !p.Notified {
+		t.Fatalf("announced: %+v", p)
+	}
+	if p := step(now.Add(time.Hour), now); p.Confirmed != promo.ByRatio || !p.Active(now) {
+		t.Fatalf("ratio changed: %+v", p)
+	}
+	page = "3x usage until January 9, 2027"
+	page += " " // another address
+	if p := step(now.Add(13*time.Hour), time.Time{}); p.Factor != 2 {
+		t.Fatalf("running promo replaced: %+v", p)
 	}
 }

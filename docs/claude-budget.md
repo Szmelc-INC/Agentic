@@ -10,6 +10,7 @@ claude-budget plan          # MAX|HIGH|NORMAL|SLOW|LEAN|PAUSE, agent cap, effort
 claude-budget route [JOB]   # who does a job now: Claude, a szr route, WRAPI, or wait
 claude-budget history -d 3  # aligned table + 7d sparkline (snapshots)
 claude-budget events        # free resets and limit changes (promos) found in the history
+claude-budget promo         # the current usage promotion: show, set, confirm, clear, scan
 claude-budget watch         # one alert check (systemd timer)
 claude-budget eco-hint      # one line for scripts/skills: LEAN | OK | UNKNOWN
 claude-budget tui           # live dashboard
@@ -65,9 +66,24 @@ only seeds the log), re-arms the 7d thresholds after a free 7d reset, and
 publishes the measured r in `regime.json`.
 
 Blind spot: a promo that scales both windows by the same factor leaves r
-unchanged, so usage readings alone cannot show it.
+unchanged, so usage readings alone cannot show it. That is what `promo` is for:
+
+- `watch` reads the public sitemaps of support.claude.com and claude.com every
+  12 h (no tokens, nothing but the address is sent) and looks into new pages
+  whose address reads like a usage promotion; one that names an end still ahead
+  is announced. In-app banners are not covered.
+- A promo found this way is announced but has no effect until you run
+  `claude-budget promo confirm` or the measured ratio changes too.
+- `claude-budget promo set --factor 2 --until 2027-01-03` enters one you know of.
+
+A confirmed promo that ends before the 7d reset is the deadline of the burn
+window below: the same share of the 7d allowance buys more work until then.
 
 ## plan
+
+The line ends with the burn window: how many full 5h windows the unspent 7d
+allowance needs, how many fit before the deadline, and the latest moment to
+start filling every one of them so that nothing expires (`burn` in `--json`).
 
 Sizes agents and effort so the 7d allowance lands at about 100% by its reset
 without hitting the 5h limit mid-task. All values are fractions 0..1.
@@ -218,7 +234,7 @@ limits; set `"source": "snapshots"` in the config if you do not want that.
 | config | `$XDG_CONFIG_HOME/claude-budget/config.json` (`~/.config/...`) |
 | snapshots | `$XDG_DATA_HOME/claude-budget/snapshots.jsonl` (`~/.local/share/...`) |
 | watch state | `$XDG_DATA_HOME/claude-budget/watch-state.json` |
-| endpoint samples, event log, measured ratio | `$XDG_DATA_HOME/claude-budget/{oauth-samples.jsonl,events.jsonl,regime.json}` |
+| endpoint samples, event log, measured ratio | `$XDG_DATA_HOME/claude-budget/{oauth-samples.jsonl,events.jsonl,regime.json,promo.json}` |
 | probe cache | `$XDG_CACHE_HOME/claude-budget/probe.json` (`~/.cache/...`) |
 
 Upgrading from szmelc-budget: while a new file does not exist, the old one is

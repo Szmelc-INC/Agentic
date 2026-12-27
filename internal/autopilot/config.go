@@ -33,6 +33,7 @@ type Limits struct {
 	Land5          float64 `json:"land5"`            // regulator: u5 to land on at the 5h reset
 	Band5          float64 `json:"band5"`            // regulator: dead band around the landing target
 	RegMaxWorkers  int     `json:"reg_max_workers"`  // regulator: highest ladder level has at most this many workers (0 = whole ladder)
+	AutoPace       bool    `json:"auto_pace"`        // regulator: measured ratio + speedrun before allowance expires, see pace.go
 	ReviewEveryS   int     `json:"review_every_s"`   // min seconds between daily review runs (0 = off)
 	MaxAttempts    int     `json:"max_attempts"`     // runs without finishing before a task is blocked
 	RuntimeMax     string  `json:"runtime_max"`      // systemd RuntimeMaxSec of a worker
@@ -97,6 +98,8 @@ type Config struct {
 	Wrapi      Wrapi    `json:"wrapi_lane"`
 	Local      Local    `json:"local_lane"`
 	Router     Router   `json:"router_lane"`
+
+	speedrun float64 // hours until the 7d allowance expires while a speedrun is on (0 = off), set by pace
 }
 
 // Local is the local lane: queue tasks with one of Tags run on a local model
@@ -177,7 +180,7 @@ func DefaultConfig() Config {
 		Models:     Models{High: "opus", Normal: "sonnet", Eco: "haiku"},
 		Limits: Limits{Spawn5: 0.88, Eco5: 0.95, Hold5: 0.97, Kill5: 0.99, Hold7: 0.985, Kill7: 0.993,
 			TrickleHold5: 0.995, TrickleKill5: 0.999, ResumeBelow5: 0.5, Pause5: 0.97, B5: 0.0054,
-			RankWaitMin: 30, CuratorEveryS: 600, RegulateEveryS: 1800, Land5: 0.95, Band5: 0.05, ReviewEveryS: 86400, MaxAttempts: 4, RuntimeMax: "4h", Nice: 5,
+			RankWaitMin: 30, CuratorEveryS: 600, RegulateEveryS: 1800, Land5: 0.95, Band5: 0.05, AutoPace: true, ReviewEveryS: 86400, MaxAttempts: 4, RuntimeMax: "4h", Nice: 5,
 			RunCost5: RunCost{Low: 0.02, Medium: 0.07, High: 0.10, Xhigh: 0.15}},
 		Commands: Commands{Tasks: "sz", Budget: "claude-budget", Launcher: "centrala", Notify: "dc-notify"},
 		// The WrAPI lane is opt-in: "wrapi_lane": {"enabled": true}.
@@ -291,16 +294,20 @@ func (c Config) check() error {
 	return nil
 }
 
+// manualRatio reports whether limits.ratio is in force at now.
+func (c Config) manualRatio(now time.Time) bool {
+	l := c.Limits
+	end, err := time.ParseInLocation(time.DateOnly, l.RatioUntil, time.Local)
+	return l.Ratio > 0 && (l.RatioUntil == "" || (err == nil && now.Before(end)))
+}
+
 // BudgetEnv is the BP_* environment for the budget command and the workers.
 // BP_RATIO is present only while Ratio applies.
 func (c Config) BudgetEnv(now time.Time) []string {
 	var out []string
 	l := c.Limits
-	if l.Ratio > 0 {
-		end, err := time.ParseInLocation(time.DateOnly, l.RatioUntil, time.Local)
-		if l.RatioUntil == "" || (err == nil && now.Before(end)) {
-			out = append(out, "BP_RATIO="+num(l.Ratio))
-		}
+	if c.manualRatio(now) {
+		out = append(out, "BP_RATIO="+num(l.Ratio))
 	}
 	return append(out, "BP_PAUSE5="+num(l.Pause5), "BP_SPAWN5="+num(l.Spawn5), "BP_B5="+num(l.B5))
 }

@@ -97,6 +97,14 @@ tripwire, not a sandbox: what a worker may do is decided by the permission setti
    `limits.reg_max_workers` (0 = whole ladder) cuts the ladder at the last level with at most that many workers,
    e.g. `1` = steady pace with one Claude worker (`0×NORMAL → 1×NORMAL → 1×HIGH`) that leans on the WrAPI and local
    lanes; set `land5` near `hold5` so that worker lands the 5h window close to full just before its reset.
+   **Automatic pace** (`limits.auto_pace`, on): each step derives its ratio and ladder cut from what `claude-budget
+   watch` measured. The measured 7d share of one 5h window replaces the default; while `limits.ratio` is in force the
+   lower of both counts, so a pace set by hand is only ever sped up. When the unspent 7d allowance needs 90% or more
+   of the 5h windows left before it expires (7d reset, or the earlier end of a confirmed
+   [promo](claude-budget.md#events)), a **speedrun** lifts `reg_max_workers` to the whole ladder and enters it at the
+   top, until the need falls under 75%. A free reset is just a new reading: the next step plans with it. Nothing is
+   written to the config, so every change ends by itself; hold, kill, spawn stop and `land5` stay as configured. The
+   state is in `pace.json`, `autopilot status` and the TUI tab; changes are sent to the notifier.
 9. **Daily review** (every `limits.review_every_s`, 24 h; 0 = off): one `review` worker, in its own slot, audits the
    last day (tasks, autopilot log, PRs, session logs), re-checks claimed outcomes, reopens or fixes what is missing,
    updates the 7-day goals and adds the next tasks to the queue. With `review` in `wrapi_lane.roles` (default) it runs

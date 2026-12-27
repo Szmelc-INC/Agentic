@@ -8,7 +8,10 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Szmelc-INC/Agentic/internal/budget/config"
+	"github.com/Szmelc-INC/Agentic/internal/budget/events"
 	"github.com/Szmelc-INC/Agentic/internal/budget/plan"
+	"github.com/Szmelc-INC/Agentic/internal/budget/promo"
 	"github.com/Szmelc-INC/Agentic/internal/budget/source"
 )
 
@@ -30,7 +33,11 @@ func planCmd(e *env) *cobra.Command {
 			"Tiers by I: >=1 MAX (effort +1), >=0.6 HIGH, >=0.3 NORMAL, else SLOW (effort -1).\n" +
 			"Non-live data (snapshots, or the probe failed): at most 1 agent, tier <= NORMAL.\n\n" +
 			"Constants: flag > env (BP_RATIO BP_DUTY BP_NMAX BP_B5 BP_CHECK BP_SPAWN5 BP_PAUSE5\n" +
-			"BP_STOP7; BP_CACHE_S for the probe cache) > config \"plan\" > built-in default.",
+			"BP_STOP7; BP_CACHE_S for the probe cache) > config \"plan\" > built-in default\n" +
+			"(for ratio: the measured one, see: claude-budget events).\n\n" +
+			"The end of the line compares the unspent 7d allowance with the 5h windows left\n" +
+			"until the 7d reset (or a confirmed promo's earlier end) and names the latest\n" +
+			"moment to start burning without a break.",
 		Example: "  claude-budget plan\n  claude-budget plan --json | jq .agents\n  claude-budget plan --source snapshots --nmax 4",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -47,10 +54,14 @@ func planCmd(e *env) *cobra.Command {
 				return err
 			}
 			res := plan.Plan(r, now, k)
+			b := burn(res, now, k)
 			if asJSON {
-				return printJSONLine(res)
+				return printJSONLine(struct {
+					plan.Result
+					Burn plan.Burn `json:"burn"`
+				}{res, b})
 			}
-			fmt.Println(res.Line())
+			fmt.Println(res.Line() + " · " + b.String())
 			return nil
 		},
 	}
@@ -69,10 +80,19 @@ func planCmd(e *env) *cobra.Command {
 	return cmd
 }
 
+// burn is the end-of-window plan: when to start burning so nothing expires.
+func burn(r plan.Result, now time.Time, k plan.Consts) plan.Burn {
+	st, _ := promo.Load(config.PromoPath())
+	end, note := st.Deadline(now, now.Add(time.Duration(r.H7*float64(time.Hour))))
+	b := plan.NewBurn(r, now, end, k.Ratio, k.Pause5, k.Stop7, false)
+	b.Note = note
+	return b
+}
+
 // planConsts merges config < env < flags.
 func planConsts(e *env, cmd *cobra.Command, flags plan.Consts) (plan.Consts, error) {
 	p := e.cfg.Plan
-	k := plan.Consts{Ratio: p.Ratio, Duty: p.Duty, NMax: p.NMax, B5: p.B5, Check: p.Check,
+	k := plan.Consts{Ratio: events.RatioOr(config.RegimePath(), time.Now(), p.Ratio, config.DefaultPlan().Ratio), Duty: p.Duty, NMax: p.NMax, B5: p.B5, Check: p.Check,
 		Spawn5: p.Spawn5, Pause5: p.Pause5, Stop7: p.Stop7}
 	k, err := k.EnvOverride(os.Getenv)
 	if err != nil {

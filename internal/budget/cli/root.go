@@ -30,8 +30,9 @@ type env struct {
 	fresh    bool
 	cfg      config.Config
 	st       ui.Styles
-	run      source.Runner // nil = exec (tests inject a fake)
-	usageURL string        // "" = source.UsageURL (tests inject a fake server)
+	run      source.Runner                                 // nil = exec (tests inject a fake)
+	usageURL string                                        // "" = source.UsageURL (tests inject a fake server)
+	fetch    func(context.Context, string) ([]byte, error) // promo pages; nil = promo.Fetch
 }
 
 func (e *env) load() error {
@@ -202,7 +203,7 @@ func NewRoot() *cobra.Command {
 		return source.Names, cobra.ShellCompDirectiveNoFileComp
 	})
 
-	root.AddCommand(nowCmd(e), historyCmd(e), watchCmd(e), ecoCmd(e), planCmd(e), routeCmd(e), eventsCmd(e), tuiCmd(e), pruneCmd(e), configCmd(e))
+	root.AddCommand(nowCmd(e), historyCmd(e), watchCmd(e), ecoCmd(e), planCmd(e), routeCmd(e), eventsCmd(e), promoCmd(e), tuiCmd(e), pruneCmd(e), configCmd(e))
 	ui.StyleHelp(root)
 	return root
 }

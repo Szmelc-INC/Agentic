@@ -24,6 +24,7 @@ type Engine struct {
 	Router RouterAPI                           // the router lane; nil = off
 	Gate   func(context.Context) gpugate.State // the GPU quiet gate; nil = closed
 	Env    func(string) string                 // AP_MODE and AP_MAX beat the state files
+	Facts  func(time.Time) PaceFacts           // measured ratio and promo for limits.auto_pace; nil = off
 }
 
 func (e *Engine) getenv(k string) string {
