@@ -128,7 +128,7 @@ func TestProbe(t *testing.T) {
 		t.Fatalf("empty log: %+v %v", st, err)
 	}
 	ms := time.Date(2026, 12, 25, 23, 0, 0, 0, time.UTC).Format("2006-01-02 15:04:05") // 07:00 UTC+8
-	for _, p := range []string{account, "account:zai-start-plan"} {
+	for _, p := range []string{Account, "account:zai-start-plan"} {
 		sql(`insert into model_usage values('` + p + `','GLM-5.3','completed',unixepoch('` + ms + `')*1000,0,1000000,0,null)`)
 	}
 	st, err = s.Probe(context.Background())

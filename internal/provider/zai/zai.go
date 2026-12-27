@@ -27,8 +27,8 @@ const Name = "zai"
 // PlanVar selects the plan tier (lite, pro, max); the default is lite, the smallest.
 const PlanVar = "ZAI_PLAN"
 
-// account is the provider id of the coding plan in ZCode's log.
-const account = "account:zai-individual-coding-plan"
+// Account is the provider id of the coding plan in ZCode's log.
+const Account = "account:zai-individual-coding-plan"
 
 const (
 	fiveHours = 5 * time.Hour
@@ -165,7 +165,7 @@ func readLog(ctx context.Context, db string, since time.Time) ([]row, error) {
 	q := fmt.Sprintf(`select started_at at, model_id model, status, input_tokens input, output_tokens output,
  cache_read_input_tokens cached, substr(coalesce(error_message,''),1,200) error
  from model_usage where provider_id='%s' and (started_at>=%d or error_message like '[1310]%%')
- order by started_at`, account, since.UnixMilli())
+ order by started_at`, Account, since.UnixMilli())
 	cmd := exec.CommandContext(ctx, "sqlite3", "-init", os.DevNull, "-batch", "-readonly", "-json",
 		"-cmd", ".timeout 2000", db, q)
 	var stderr bytes.Buffer

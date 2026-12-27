@@ -26,13 +26,26 @@ func run(ctx context.Context, env []string, name string, args ...string) ([]byte
 
 // runIn is run with stdin.
 func runIn(ctx context.Context, stdin io.Reader, env []string, name string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	c := exec.CommandContext(ctx, name, args...)
-	c.Stdin = stdin
+	c := exec.Command(name, args...)
 	if env != nil {
 		c.Env = append(os.Environ(), env...)
 	}
+	return runCmd(ctx, stdin, c)
+}
+
+// runDir is runIn in directory dir.
+func runDir(ctx context.Context, dir string, stdin io.Reader, name string, args ...string) ([]byte, error) {
+	c := exec.Command(name, args...)
+	c.Dir = dir
+	return runCmd(ctx, stdin, c)
+}
+
+func runCmd(ctx context.Context, stdin io.Reader, cmd *exec.Cmd) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	name := cmd.Args[0]
+	c := exec.CommandContext(ctx, name, cmd.Args[1:]...)
+	c.Env, c.Dir, c.Stdin = cmd.Env, cmd.Dir, stdin
 	var errb bytes.Buffer
 	c.Stderr = &errb
 	out, err := c.Output()
@@ -489,6 +502,7 @@ func New(cfg Config) *Engine {
 		Local: l,
 		// Always set (cheap): `autopilot router run` works with the lane off; ticks need router_lane.enabled.
 		Router: HTTPRouter{URL: cfg.Router.URL, Client: &http.Client{}},
+		Zcode:  CLIZcode{},
 		Gate: func(ctx context.Context) gpugate.State {
 			return gpugate.Current(ctx, gate, gpugate.StateDir(), gpugate.DefaultProbe(), time.Now())
 		},
@@ -515,6 +529,7 @@ func (e *Engine) DryRun(w io.Writer) {
 		e.Local = dryLocal{e.Local, w}
 	}
 	e.Notify = dryNotify{w}
+	e.Zcode = nil // the lanes hold: a dry run starts no agent
 }
 
 type dryTasks struct {

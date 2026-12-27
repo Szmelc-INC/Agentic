@@ -19,10 +19,7 @@ func apRouter(e *Env) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		u, err := ap.Router.Usage(cmd.Context())
-		if r.URL != ap.Cfg.Router.URL {
-			u, err = autopilot.HTTPRouter{URL: r.URL}.Usage(cmd.Context())
-		}
+		u, err := ap.RouterMeter(cmd.Context(), r)
 		if err != nil {
 			return err
 		}
@@ -66,7 +63,8 @@ func apRouter(e *Env) *cobra.Command {
 			"to Claude tagged `verify`. Never private tasks, never a push. Guards: the autopilot hold, `router\n" +
 			"stop`, and the router's usage meter (status, max_daily, hold/kill fractions of known limits).\n" +
 			"provider_lanes add lanes pinned to one router provider (GLM = zai, Gemini = google, …), each with its own\n" +
-			"tags (default autopilot-<name>), meter row and guard; pick one with --lane NAME.\n" +
+			"tags (default autopilot-<name>), meter row and guard; pick one with --lane NAME. A lane of kind `zcode` is\n" +
+			"an agent run (GLM, sandboxed, task needs a `repo:` line) that ends in a draft PR.\n" +
 			"Without a subcommand it prints the meter and the guard (docs/agentic-autopilot.md, \"Router lane\").",
 		Example: "  agentic autopilot router\n  agentic autopilot router lanes\n  agentic autopilot router --lane glm run T-0042\n  agentic autopilot router stop",
 		Args:    cobra.NoArgs,
@@ -91,7 +89,7 @@ func apRouter(e *Env) *cobra.Command {
 			if i < 0 {
 				return fmt.Errorf("no task %s", a[0])
 			}
-			out, err := ap.RouterRun(ctx, r, tasks[i])
+			out, err := ap.RouterRunNow(ctx, r, tasks[i])
 			if err != nil {
 				return err
 			}
@@ -118,8 +116,17 @@ func apRouter(e *Env) *cobra.Command {
 		&cobra.Command{Use: "usage", Short: "The usage meter and the guard verdict", Args: cobra.NoArgs, RunE: usage},
 		&cobra.Command{Use: "lanes", Short: "Every router-kind lane with its guard verdict", Args: cobra.NoArgs, RunE: lanes},
 		run,
-		&cobra.Command{Use: "tick", Short: "One pass of every enabled router-kind lane (the tick starts it in its own unit)", Args: cobra.NoArgs,
-			RunE: withAutopilot(func(cmd *cobra.Command, ap *autopilot.Engine, _ []string) error { return ap.RouterTick(cmd.Context()) })},
+		&cobra.Command{Use: "tick", Short: "One pass of the chat lanes, or of the zcode lane --lane NAME (the tick starts it in its own unit)", Args: cobra.NoArgs,
+			RunE: withAutopilot(func(cmd *cobra.Command, ap *autopilot.Engine, _ []string) error {
+				if lane == "" {
+					return ap.RouterTick(cmd.Context())
+				}
+				r, err := pick(ap)
+				if err != nil {
+					return err
+				}
+				return ap.AgentTick(cmd.Context(), r)
+			})},
 		&cobra.Command{Use: "stop", Short: "Stop starting runs", Args: cobra.NoArgs, RunE: withAutopilot(onoff(false))},
 		&cobra.Command{Use: "start", Short: "Start runs again", Args: cobra.NoArgs, RunE: withAutopilot(onoff(true))},
 	)
