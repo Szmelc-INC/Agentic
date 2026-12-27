@@ -84,13 +84,17 @@ func (e *env) watchEvents(now time.Time, st *alert.State, dry bool) (int, error)
 		fmt.Printf("sent [%s] %s\n", a.Severity, a.Title)
 	}
 	if dry {
-		return failed, nil
+		return e.watchPromo(now, ratioChanged(store), true)
 	}
 	if err := store.Save(config.EventsPath()); err != nil {
 		return failed, err
 	}
-	return failed, events.SaveMeasured(config.RegimePath(),
-		events.Measured{R: cur.R, Confirmed: ok, Since: cur.At, Updated: now})
+	if err := events.SaveMeasured(config.RegimePath(),
+		events.Measured{R: cur.R, Confirmed: ok, Since: cur.At, Updated: now}); err != nil {
+		return failed, err
+	}
+	n, err := e.watchPromo(now, ratioChanged(store), false)
+	return failed + n, err
 }
 
 // eventAlert is the message for one event (numbers only: channels may be public).

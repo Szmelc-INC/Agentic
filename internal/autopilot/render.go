@@ -34,6 +34,13 @@ func RenderBudget(s ui.Styles, c Config, v View) string {
 			"spawn stop "+pc(l.Spawn5)+", hold "+pc(l.Hold5)+", kill "+pc(l.Kill5))
 		row("7d", p.U7, l.Hold7, num(p.H7)+"h", "hold "+pc(l.Hold7)+", kill "+pc(l.Kill7))
 	}
+	if v.Pace != nil {
+		line := s.Dim.Render(v.Pace.String())
+		if v.Pace.Burn.Now {
+			line = s.Accent.Render(v.Pace.String())
+		}
+		b.WriteString("  " + line + "\n")
+	}
 	extra := "trickle on"
 	if !v.Trickle {
 		extra = "trickle off"

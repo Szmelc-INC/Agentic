@@ -433,6 +433,7 @@ func New(cfg Config) *Engine {
 		Units:  Systemd{Cfg: cfg, Now: time.Now},
 		Notify: CmdNotifier{Cmd: cfg.Commands.Notify},
 		Env:    os.Getenv,
+		Facts:  budgetFacts,
 	}
 }
 

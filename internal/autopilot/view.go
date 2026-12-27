@@ -39,6 +39,7 @@ type View struct {
 	Trickle  bool           `json:"trickle"`
 	Until    *time.Time     `json:"until,omitempty"`
 	Plan     *plan.Result   `json:"plan,omitempty"`
+	Pace     *Pace          `json:"pace,omitempty"`
 	LastTick string         `json:"last_tick"`
 	Review   *ReviewRecord  `json:"last_review,omitempty"`
 	Workers  []Worker       `json:"workers"`
@@ -63,6 +64,9 @@ func (e *Engine) Look(ctx context.Context, logLines int) View {
 	}
 	if r, ok := e.St.LastReview(); ok {
 		v.Review = &r
+	}
+	if pc, ok := e.lastPace(); ok && e.Cfg.Limits.AutoPace && now.Sub(time.Unix(pc.At, 0)) < 2*time.Hour {
+		v.Pace = &pc
 	}
 	running := e.Units.Running(ctx)
 	if p, err := e.plan(ctx, false); err != nil {

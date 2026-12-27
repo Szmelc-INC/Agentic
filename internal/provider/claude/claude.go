@@ -11,6 +11,7 @@ import (
 
 	"github.com/Szmelc-INC/Agentic/internal/budget/calc"
 	"github.com/Szmelc-INC/Agentic/internal/budget/config"
+	"github.com/Szmelc-INC/Agentic/internal/budget/events"
 	"github.com/Szmelc-INC/Agentic/internal/budget/plan"
 	"github.com/Szmelc-INC/Agentic/internal/budget/source"
 	"github.com/Szmelc-INC/Agentic/internal/provider"
@@ -79,7 +80,7 @@ func (s *Source) Probe(ctx context.Context) (provider.Status, error) {
 		return st, err
 	}
 	p := c.Plan
-	k, err := plan.Consts{Ratio: p.Ratio, Duty: p.Duty, NMax: p.NMax, B5: p.B5, Check: p.Check,
+	k, err := plan.Consts{Ratio: events.RatioOr(config.RegimePath(), now, p.Ratio, config.DefaultPlan().Ratio), Duty: p.Duty, NMax: p.NMax, B5: p.B5, Check: p.Check,
 		Spawn5: p.Spawn5, Pause5: p.Pause5, Stop7: p.Stop7}.EnvOverride(os.Getenv)
 	if err != nil {
 		return st, err

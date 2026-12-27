@@ -92,6 +92,9 @@ func EventsPath() string { return filepath.Join(DataDir(), "events.jsonl") }
 // RegimePath is the measured 5h:7d ratio, published for the autopilot.
 func RegimePath() string { return filepath.Join(DataDir(), "regime.json") }
 
+// PromoPath holds the current usage promotion and the pages already scanned.
+func PromoPath() string { return filepath.Join(DataDir(), "promo.json") }
+
 // DataDir is $XDG_DATA_HOME/claude-budget (snapshots, watch state).
 func DataDir() string { return filepath.Join(base("XDG_DATA_HOME", ".local", "share"), Name) }
 

@@ -27,7 +27,7 @@ func testEnv(t *testing.T, src string, out []byte, runErr error) (*env, *int) {
 	}
 	t.Setenv("BP_CACHE_S", "")
 	calls := 0
-	e := &env{src: src, noColor: true, run: func(context.Context, string, string, ...string) ([]byte, error) {
+	e := &env{src: src, noColor: true, fetch: func(context.Context, string) ([]byte, error) { return nil, nil }, run: func(context.Context, string, string, ...string) ([]byte, error) {
 		calls++
 		return out, runErr
 	}}

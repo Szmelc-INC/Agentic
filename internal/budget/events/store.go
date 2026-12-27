@@ -140,6 +140,20 @@ func LoadMeasured(path string, now time.Time, maxAge time.Duration) (Measured, b
 	return m, m.Confirmed && m.R >= 0.02 && m.R <= 1 && age >= -time.Minute && age <= maxAge
 }
 
+// RatioOr returns the measured ratio when set is only the built-in default def.
+func RatioOr(path string, now time.Time, set, def float64) float64 {
+	if set != def {
+		return set
+	}
+	if m, ok := LoadMeasured(path, now, MeasuredAge); ok {
+		return m.R
+	}
+	return set
+}
+
+// MeasuredAge is how long a published ratio may be used.
+const MeasuredAge = 24 * time.Hour
+
 func writeFile(path string, b []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
