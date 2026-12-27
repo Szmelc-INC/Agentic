@@ -437,7 +437,7 @@ func apHook(e *Env) *cobra.Command {
 		Short: "Claude Code hook of a worker (does nothing outside the autopilot)",
 		Long: "`hook pre` is the PreToolUse hook: it denies Bash commands that would gain root (sudo, pkexec,\n" +
 			"pacman -S, szmelc install without --dry-run, systemctl without --user, …) with a deny decision\n" +
-			"on stdout, and during a budget hold refuses everything but checkpoint commands (exit code 2).\n" +
+			"on stdout and exit code 2, and during a budget hold refuses everything but checkpoint commands (exit code 2).\n" +
 			"Any other event, e.g. `hook stop`, is logged and runs a tick.\n" +
 			"Workers are recognized by $" + workerEnv + ".",
 		Args: cobra.ExactArgs(1),
@@ -454,9 +454,11 @@ func apHook(e *Env) *cobra.Command {
 				return ap.HookEvent(cmd.Context(), worker, a[0])
 			}
 			deny, hold := ap.HookPre(worker, cmd.InOrStdin())
-			if deny != "" {
-				return json.NewEncoder(e.Out).Encode(map[string]any{"hookSpecificOutput": map[string]string{
+			if deny != "" { // deny decision on stdout, and exit 2 so the call stays blocked even if it's ignored
+				_ = json.NewEncoder(e.Out).Encode(map[string]any{"hookSpecificOutput": map[string]string{
 					"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": deny}})
+				fmt.Fprintln(e.Err, deny)
+				return ExitError{Code: 2}
 			}
 			if hold != "" {
 				fmt.Fprintln(e.Err, hold)

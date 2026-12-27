@@ -41,7 +41,8 @@ Workers need two Claude Code hooks, or the hold limit has no effect and only the
 
 Outside a worker (`$SZ_AUTOPILOT` unset) they do nothing. The hold hook keeps a cooperative worker inside the budget.
 The same hook is an escalation guard: on every Bash call of a worker it denies commands that would gain root, directly
-or through a tool, with a Claude Code deny decision on stdout (`permissionDecision: "deny"` and a short reason):
+or through a tool, with a Claude Code deny decision on stdout (`permissionDecision: "deny"` and a short reason) and exit
+code 2, so the call stays blocked even where the JSON is not read:
 
 | Denied | Allowed |
 |---|---|
@@ -53,7 +54,7 @@ or through a tool, with a Claude Code deny decision on stdout (`permissionDecisi
 | `szmelc install/reinstall/fix/uninstall/remove/rm/update/upgrade/on/off/toggle`, `repo add/remove`, `daemons start/stop/restart/enable/disable` | the same with `-n`/`--dry-run`; `list`, `info`, `scan`, `launcher`, `daemons logs`, … |
 
 The command is parsed as a shell script, so chains (`&&`, `||`, `;`, `|`), `$( )`, backticks, subshells, env prefixes
-(`FOO=1 sudo`, `env … sudo`), full paths (`/usr/bin/sudo`), wrappers (`nohup`, `timeout`, `nice`, `xargs`, …),
+(`FOO=1 sudo`, `env … sudo`), full paths (`/usr/bin/sudo`), wrappers (`nohup`, `timeout`, `nice`, `xargs`, `find -exec`, …),
 `bash -c`, `eval` and `bash <<EOF` bodies are all checked. It can't see inside scripts or Makefiles, so it is a
 tripwire, not a sandbox: what a worker may do is decided by the permission settings of the session it runs in.
 
@@ -122,7 +123,7 @@ Two workers in a row that fail within 5 minutes stop the autopilot and send a no
 | `agentic gpu-gate [status\|wait\|watch\|override on\|off\|auto]` | the GPU quiet gate (see [below](#gpu-gate)) |
 | `agentic tui --tab autopilot` | the same data live, with keys for the switches |
 | `config [--init]`, `prompt NAME` | effective config, prompt templates |
-| `hook pre\|EVENT` | Claude Code hooks; `hook pre` denies escalating commands (deny JSON) and exits with 2 during a hold |
+| `hook pre\|EVENT` | Claude Code hooks; `hook pre` exits with 2 to refuse a tool call: escalating commands (plus deny JSON), anything but checkpoints during a hold |
 
 ## Config and prompts
 

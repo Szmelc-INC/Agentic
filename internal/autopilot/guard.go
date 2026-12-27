@@ -180,12 +180,25 @@ func callEscalation(args []string, depth int) string {
 				args = args[1:] // the duration
 			}
 		case "watch":
-			args = skipOpts(rest, "-n", "-d", "--interval", "-q", "--equexit")
+			args = skipOpts(rest, "-n", "--interval", "-q", "--equexit")
 		case "xargs":
-			args = skipOpts(rest, "-I", "-n", "-P", "-d", "-L", "-s", "-a", "-E", "-l",
+			args = skipOpts(rest, "-I", "-n", "-P", "-d", "-L", "-s", "-a", "-E",
 				"--max-args", "--max-procs", "--delimiter", "--max-lines", "--max-chars", "--arg-file")
 		case "eval":
 			return escalation(strings.Join(rest, " "), depth+1)
+		case "find":
+			for i, a := range rest { // find … -exec CMD … \; runs CMD
+				if a == "-exec" || a == "-execdir" || a == "-ok" || a == "-okdir" {
+					cmd := rest[i+1:]
+					if j := slices.IndexFunc(cmd, func(w string) bool { return w == ";" || w == "+" }); j >= 0 {
+						cmd = cmd[:j]
+					}
+					if why := callEscalation(cmd, depth+1); why != "" {
+						return why
+					}
+				}
+			}
+			return ""
 		default:
 			if slices.Contains(shells, name) {
 				for i, a := range rest {
@@ -338,7 +351,7 @@ func toolEscalation(name string, rest []string) string {
 			if slices.Contains([]string{"repo", "remote", "daemons", "services"}, verb) {
 				v += " " + sub
 			}
-			return "`szmelc " + v + "` changes the system as root; use `szmelc " + v + " --dry-run`"
+			return "`szmelc " + v + "` changes installed software, as root (or over the live szmelc with -u); use `szmelc " + v + " --dry-run`"
 		}
 	}
 	return ""

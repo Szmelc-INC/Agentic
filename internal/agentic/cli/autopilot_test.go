@@ -34,9 +34,9 @@ func TestAutopilotHookExitCode(t *testing.T) {
 	if code, msg := hook("make"); code != 0 || out.Len() != 0 {
 		t.Fatalf("no hold: %d %s %s", code, msg, out.String())
 	}
-	if code, _ := hook("szmelc install X"); code != 0 || !strings.Contains(out.String(),
-		`"permissionDecision":"deny","permissionDecisionReason":"ESCALATION GUARD: `) {
-		t.Fatalf("escalation: %d %s", code, out.String()) // deny JSON on stdout, exit 0
+	if code, msg := hook("szmelc install X"); code != 2 || !strings.HasPrefix(msg, "ESCALATION GUARD: ") || !strings.Contains(out.String(),
+		`{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"ESCALATION GUARD: `) {
+		t.Fatalf("escalation: %d %s %s", code, msg, out.String()) // deny JSON on stdout + exit 2
 	}
 	if err := os.WriteFile(filepath.Join(st, "hold"), nil, 0o644); err != nil {
 		t.Fatal(err)
