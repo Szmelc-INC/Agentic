@@ -32,6 +32,7 @@ type Limits struct {
 	RegulateEveryS int     `json:"regulate_every_s"` // pace regulator cadence (0 = off), see regulate.go
 	Land5          float64 `json:"land5"`            // regulator: u5 to land on at the 5h reset
 	Band5          float64 `json:"band5"`            // regulator: dead band around the landing target
+	RegMaxWorkers  int     `json:"reg_max_workers"`  // regulator: highest ladder level has at most this many workers (0 = whole ladder)
 	ReviewEveryS   int     `json:"review_every_s"`   // min seconds between daily review runs (0 = off)
 	MaxAttempts    int     `json:"max_attempts"`     // runs without finishing before a task is blocked
 	RuntimeMax     string  `json:"runtime_max"`      // systemd RuntimeMaxSec of a worker
