@@ -98,6 +98,7 @@ type Config struct {
 	Wrapi      Wrapi    `json:"wrapi_lane"`
 	Local      Local    `json:"local_lane"`
 	Router     Router   `json:"router_lane"`
+	Providers  []Router `json:"provider_lanes"` // router-kind lanes pinned to one provider (router.go)
 
 	speedrun float64 // hours until the 7d allowance expires while a speedrun is on (0 = off), set by pace
 }
@@ -228,6 +229,10 @@ func LoadConfig(path string) (Config, error) {
 	c.Wrapi.OutDir, c.Wrapi.Worktree = expand(c.Wrapi.OutDir), expand(c.Wrapi.Worktree)
 	c.Local.OutDir, c.Local.Worktree, c.Local.Gate = expand(c.Local.OutDir), expand(c.Local.Worktree), expand(c.Local.Gate)
 	c.Router.OutDir = expand(c.Router.OutDir)
+	for i, r := range c.Providers {
+		c.Providers[i] = r.inherit(c.Router)
+		c.Providers[i].OutDir = expand(c.Providers[i].OutDir)
+	}
 	if err := c.env(os.Getenv); err != nil {
 		return c, err
 	}
@@ -293,6 +298,9 @@ func (c Config) check() error {
 		return err
 	}
 	if err := c.Router.check(); err != nil {
+		return err
+	}
+	if err := c.checkProviders(); err != nil {
 		return err
 	}
 	if l.RatioUntil != "" {

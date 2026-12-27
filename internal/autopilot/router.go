@@ -22,6 +22,14 @@ package autopilot
 // At router_lane.kill the lane stops itself (router/stopped) and notifies.
 //
 // State, under <state_dir>/router/: stopped, last (the last run, one line).
+//
+// Provider lanes ("provider_lanes", T-0213): more lanes of the same kind,
+// each pinned to one router provider (GLM = zai, Gemini = google, wrapi, …)
+// with its own tags (default autopilot-<name>), meter row, guard, assignee
+// (default router-<name>) and state files <state_dir>/router/<name>.{stopped,last}. Empty
+// fields inherit router_lane's (url, timeout, out_dir, hold, kill, …), so a
+// lane is usually {name, provider, enabled}. The router holds and rotates
+// the keys (per 429); the lane never sees one.
 
 import (
 	"bytes"
@@ -50,6 +58,7 @@ const LaneRouter = "router"
 
 // Router is the router lane config ("router_lane").
 type Router struct {
+	Name      string   `json:"name"` // provider lanes only ("" = router_lane)
 	Enabled   bool     `json:"enabled"`
 	URL       string   `json:"url"`        // OpenAI base URL of szmelc-router (…/v1)
 	Model     string   `json:"model"`      // "auto" (router picks) or a model/alias it lists
@@ -65,24 +74,115 @@ type Router struct {
 	OutDir    string   `json:"out_dir"` // <out_dir>/<ID>/<epoch>.md
 }
 
+// ID is the lane's name in messages and state: "router" or "router-<name>".
+func (r Router) ID() string {
+	if r.Name == "" {
+		return "router"
+	}
+	return "router-" + r.Name
+}
+
+// lane is the lane's LaneOf value.
+func (r Router) lane() string {
+	if r.Name == "" {
+		return LaneRouter
+	}
+	return LaneRouter + ":" + r.Name
+}
+
+// key is a state file of the lane, all under router/ ("router/stopped", "router/glm.stopped").
+func (r Router) key(f string) string {
+	if r.Name == "" {
+		return "router/" + f
+	}
+	return "router/" + r.Name + "." + f
+}
+
+// inherit fills a provider lane's empty fields from router_lane (base).
+func (r Router) inherit(base Router) Router {
+	r.URL, r.Timeout, r.OutDir = cmp.Or(r.URL, base.URL), cmp.Or(r.Timeout, base.Timeout), cmp.Or(r.OutDir, base.OutDir)
+	r.Model, r.Assignee = cmp.Or(r.Model, r.Provider), cmp.Or(r.Assignee, "router-"+r.Name)
+	r.Max, r.MaxTokens = cmp.Or(r.Max, base.Max), cmp.Or(r.MaxTokens, base.MaxTokens)
+	r.Hold, r.Kill = cmp.Or(r.Hold, base.Hold), cmp.Or(r.Kill, base.Kill)
+	if len(r.Tags) == 0 && r.Name != "" {
+		r.Tags = []string{"autopilot-" + r.Name}
+	}
+	return r
+}
+
 func (r Router) check() error {
 	if !r.Enabled {
 		return nil
 	}
+	where := "router_lane"
+	if r.Name != "" {
+		where = "provider_lanes " + r.Name
+	}
 	if _, err := time.ParseDuration(r.Timeout); err != nil {
-		return fmt.Errorf("autopilot config: router_lane timeout: %w", err)
+		return fmt.Errorf("autopilot config: %s timeout: %w", where, err)
 	}
 	switch {
 	case r.URL == "" || r.Model == "" || r.Assignee == "" || len(r.Tags) == 0:
-		return errors.New("autopilot config: router_lane url, model, tags and assignee must be set")
+		return fmt.Errorf("autopilot config: %s url, model, tags and assignee must be set", where)
 	case !filepath.IsAbs(r.OutDir):
-		return errors.New("autopilot config: router_lane out_dir must be absolute")
+		return fmt.Errorf("autopilot config: %s out_dir must be absolute", where)
 	case !(0 < r.Hold && r.Hold <= r.Kill && r.Kill <= 1):
-		return errors.New("autopilot config: router_lane must satisfy 0 < hold <= kill <= 1")
+		return fmt.Errorf("autopilot config: %s must satisfy 0 < hold <= kill <= 1", where)
 	case r.Max < 1:
-		return errors.New("autopilot config: router_lane max must be >= 1")
+		return fmt.Errorf("autopilot config: %s max must be >= 1", where)
 	}
 	return nil
+}
+
+// checkProviders validates provider_lanes: a unique slug name each, a provider, no tag shared with another lane.
+func (c Config) checkProviders() error {
+	seen, tags := map[string]bool{}, map[string]string{}
+	for _, g := range c.Router.Tags {
+		tags[g] = "router_lane"
+	}
+	for _, r := range c.Providers {
+		ok := r.Name != "" && strings.Trim(r.Name, "abcdefghijklmnopqrstuvwxyz0123456789-") == ""
+		switch {
+		case !ok:
+			return fmt.Errorf("autopilot config: provider_lanes name %q must be a lowercase slug", r.Name)
+		case seen[r.Name]:
+			return fmt.Errorf("autopilot config: provider_lanes name %q twice", r.Name)
+		case r.Provider == "":
+			return fmt.Errorf("autopilot config: provider_lanes %s: provider must be set (the meter row)", r.Name)
+		}
+		seen[r.Name] = true
+		for _, g := range r.Tags {
+			if o, dup := tags[g]; dup {
+				return fmt.Errorf("autopilot config: provider_lanes %s: tag %s already routes to %s", r.Name, g, o)
+			}
+			tags[g] = r.Name
+		}
+		if err := r.check(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Routers is every router-kind lane: router_lane first, then provider_lanes.
+func (c Config) Routers() []Router { return append([]Router{c.Router}, c.Providers...) }
+
+// RouterLane is the router-kind lane named name ("" or "router" = router_lane).
+func (c Config) RouterLane(name string) (Router, error) {
+	for _, r := range c.Routers() {
+		if r.Name == strings.TrimPrefix(name, "router-") || (name == "router" && r.Name == "") {
+			return r, nil
+		}
+	}
+	return Router{}, fmt.Errorf("no router lane %q (provider_lanes: %s)", name, strings.Join(c.providerNames(), ", "))
+}
+
+func (c Config) providerNames() []string {
+	var out []string
+	for _, r := range c.Providers {
+		out = append(out, r.Name)
+	}
+	return out
 }
 
 // takes reports whether a queue task belongs to the router lane: an exact
@@ -220,16 +320,25 @@ func (h HTTPRouter) Usage(ctx context.Context) (RouterUsage, error) {
 	return u, err
 }
 
-func (e *Engine) routerOn() bool { return e.Cfg.Router.Enabled && e.Router != nil }
+func (e *Engine) routerOn() bool {
+	return e.Router != nil && slices.ContainsFunc(e.Cfg.Routers(), func(r Router) bool { return r.Enabled })
+}
 
-// RouterGuard is the meter verdict: "ok", "hold" (no new runs) or "kill"
-// (the lane stops itself), with why.
-func (e *Engine) RouterGuard(ctx context.Context) (string, string) {
-	r := e.Cfg.Router
-	if e.St.Has("router/stopped") { // the Claude budget hold does not apply: the lane is outside it
-		return "hold", "router lane stopped"
+// api is the lane's router client: e.Router for router_lane's URL, else a new client for the lane's own.
+func (e *Engine) api(r Router) RouterAPI {
+	if r.URL == "" || r.URL == e.Cfg.Router.URL {
+		return e.Router
 	}
-	u, err := e.Router.Usage(ctx)
+	return HTTPRouter{URL: r.URL, Client: &http.Client{}}
+}
+
+// RouterGuard is the meter verdict of lane r: "ok", "hold" (no new runs) or
+// "kill" (the lane stops itself), with why.
+func (e *Engine) RouterGuard(ctx context.Context, r Router) (string, string) {
+	if e.St.Has(r.key("stopped")) { // the Claude budget hold does not apply: the lane is outside it
+		return "hold", r.ID() + " lane stopped"
+	}
+	u, err := e.api(r).Usage(ctx)
 	if err != nil {
 		return "hold", "meter: " + err.Error()
 	}
@@ -251,37 +360,51 @@ func (e *Engine) RouterGuard(ctx context.Context) (string, string) {
 	return "ok", ""
 }
 
-// routerTick is the lane's part of a tick: up to max synchronous runs while the guard is ok.
+// routerTick is the router-kind lanes' part of a tick: per enabled lane, up
+// to max synchronous runs while its guard is ok. Each lane sees the task
+// list as it was at the start of the tick; a task belongs to one lane only.
 func (e *Engine) routerTick(ctx context.Context, tasks []Task) {
 	if !e.routerOn() {
 		return
 	}
+	scores := e.St.scores()
+	for _, r := range e.Cfg.Routers() {
+		if r.Enabled {
+			e.laneRouterTick(ctx, r, e.Cfg.rank(tasks, scores, false, r.lane()))
+		}
+	}
+}
+
+func (e *Engine) laneRouterTick(ctx context.Context, r Router, queue []Item) {
 	n := 0
-	for _, it := range e.Cfg.RouterQueue(tasks, e.St.scores()) {
-		if n >= e.Cfg.Router.Max {
+	for _, it := range queue {
+		if n >= r.Max {
 			break
 		}
-		v, why := e.RouterGuard(ctx)
+		v, why := e.RouterGuard(ctx, r)
 		if v == "kill" {
-			_ = e.St.Touch("router/stopped")
-			e.St.Log("router lane KILL: %s → stopped", why)
-			e.notify(ctx, "fail", "router lane stopped: "+why, "start|"+e.Cfg.Self+" autopilot router start")
+			_ = e.St.Touch(r.key("stopped"))
+			e.St.Log("%s lane KILL: %s → stopped", r.ID(), why)
+			start := e.Cfg.Self + " autopilot router start"
+			if r.Name != "" {
+				start += " --lane " + r.Name
+			}
+			e.notify(ctx, "fail", r.ID()+" lane stopped: "+why, "start|"+start)
 		}
 		if v != "ok" {
-			e.St.Log("router lane hold: %s", why)
+			e.St.Log("%s lane hold: %s", r.ID(), why)
 			return
 		}
-		if _, err := e.RouterRun(ctx, it.Task); err != nil {
-			e.St.Log("router run %s FAILED: %v", it.ID, err)
+		if _, err := e.RouterRun(ctx, r, it.Task); err != nil {
+			e.St.Log("%s run %s FAILED: %v", r.ID(), it.ID, err)
 		}
 		n++
 	}
 }
 
-// RouterRun runs one task on the router now and books the result. It does
-// not check the guard (the tick does; `autopilot router run` is manual).
-func (e *Engine) RouterRun(ctx context.Context, t Task) (string, error) {
-	r := e.Cfg.Router
+// RouterRun runs one task on lane r now and books the result. It does not
+// check the guard (the tick does; `autopilot router run` is manual).
+func (e *Engine) RouterRun(ctx context.Context, r Router, t Task) (string, error) {
 	if private(t) {
 		return "", fmt.Errorf("%s is private: never sent to a router provider", t.ID)
 	}
@@ -292,60 +415,60 @@ func (e *Engine) RouterRun(ctx context.Context, t Task) (string, error) {
 	body, _ := taskBody(text)
 	prompt := fmt.Sprintf("You are a worker for a task board. Do this task and answer with the deliverable only, "+
 		"as plain Markdown text. You cannot run commands, read files or browse.\n\nTask %s: %s\n\n%s", t.ID, t.Title, body)
-	_ = e.Tasks.Set(ctx, t.ID, []string{"status=doing", "assignee=" + r.Assignee}, "router lane: started on "+r.Model)
+	_ = e.Tasks.Set(ctx, t.ID, []string{"status=doing", "assignee=" + r.Assignee}, r.ID()+" lane: started on "+r.Model)
 	d, _ := time.ParseDuration(r.Timeout)
 	rctx, cancel := context.WithTimeout(ctx, cmp.Or(d, 5*time.Minute))
 	defer cancel()
-	out, err := e.routerDo(rctx, t, prompt)
+	out, err := e.routerDo(rctx, r, t, prompt)
 	if err != nil { // out of the lane at once: no retry loop; Claude (or a human) takes it
-		e.St.Log("router failed %s: %v", t.ID, err)
-		_ = e.Tasks.Set(ctx, t.ID, []string{"status=todo", "assignee=", "tags=" + strings.Join(e.routerRetag(t.Tags, TagRouterFailed), ",")},
-			"router lane failed: "+clip(err.Error(), 200)+" → off the lane")
+		e.St.Log("%s failed %s: %v", r.ID(), t.ID, err)
+		_ = e.Tasks.Set(ctx, t.ID, []string{"status=todo", "assignee=", "tags=" + strings.Join(routerRetag(r, t.Tags, TagRouterFailed), ",")},
+			r.ID()+" lane failed: "+clip(err.Error(), 200)+" → off the lane")
 		return "", err
 	}
 	return out, nil
 }
 
 // routerDo is one request and its out file.
-func (e *Engine) routerDo(ctx context.Context, t Task, prompt string) (string, error) {
-	r, start := e.Cfg.Router, e.St.Now()
-	rep, err := e.Router.Chat(ctx, r.Model, prompt, r.MaxTokens)
+func (e *Engine) routerDo(ctx context.Context, r Router, t Task, prompt string) (string, error) {
+	start := e.St.Now()
+	rep, err := e.api(r).Chat(ctx, r.Model, prompt, r.MaxTokens)
 	if err != nil {
 		return "", err
 	}
 	dir := filepath.Join(r.OutDir, t.ID)
 	out := filepath.Join(dir, fmt.Sprintf("%d.md", start.Unix()))
-	doc := fmt.Sprintf("# %s: %s\n\nrouter lane, model %s, via %s, %s, %.1fs\n\n## Answer\n\n%s\n\n## Prompt\n\n%s\n",
-		t.ID, t.Title, r.Model, cmp.Or(rep.Via, "?"), start.Format(time.DateTime), e.St.Now().Sub(start).Seconds(), rep.Text, prompt)
+	doc := fmt.Sprintf("# %s: %s\n\n%s lane, model %s, via %s, %s, %.1fs\n\n## Answer\n\n%s\n\n## Prompt\n\n%s\n",
+		t.ID, t.Title, r.ID(), r.Model, cmp.Or(rep.Via, "?"), start.Format(time.DateTime), e.St.Now().Sub(start).Seconds(), rep.Text, prompt)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
 	if err := os.WriteFile(out, []byte(doc), 0o644); err != nil {
 		return "", err
 	}
-	_ = e.St.Put("router/last", t.ID+" "+cmp.Or(rep.Via, "?")+" "+out)
-	e.St.Log("router done %s via %s → %s", t.ID, rep.Via, out)
-	_ = e.Tasks.Log(ctx, t.ID, fmt.Sprintf("router done via %s: %s — out: %s", cmp.Or(rep.Via, r.Model), clip(rep.Text, 300), out))
-	_ = e.Tasks.Set(ctx, t.ID, []string{"status=todo", "assignee=", "tags=" + strings.Join(e.routerRetag(t.Tags, TagVerify, TagRouterDone), ",")},
-		"router done → Claude verifies")
+	_ = e.St.Put(r.key("last"), t.ID+" "+cmp.Or(rep.Via, "?")+" "+out)
+	e.St.Log("%s done %s via %s → %s", r.ID(), t.ID, rep.Via, out)
+	_ = e.Tasks.Log(ctx, t.ID, fmt.Sprintf("%s done via %s: %s — out: %s", r.ID(), cmp.Or(rep.Via, r.Model), clip(rep.Text, 300), out))
+	_ = e.Tasks.Set(ctx, t.ID, []string{"status=todo", "assignee=", "tags=" + strings.Join(routerRetag(r, t.Tags, TagVerify, TagRouterDone), ",")},
+		r.ID()+" done → Claude verifies")
 	return out, nil
 }
 
-// routerRetag drops the lane tags (the task leaves the lane) and adds add.
-func (e *Engine) routerRetag(tags []string, add ...string) []string {
+// routerRetag drops lane r's tags (the task leaves the lane) and adds add.
+func routerRetag(r Router, tags []string, add ...string) []string {
 	var out []string
 	for _, g := range append(slices.Clone(tags), add...) {
-		if !slices.Contains(e.Cfg.Router.Tags, g) && !slices.Contains(out, g) {
+		if !slices.Contains(r.Tags, g) && !slices.Contains(out, g) {
 			out = append(out, g)
 		}
 	}
 	return out
 }
 
-// SetRouter turns starting router runs on or off (router/stopped).
-func (e *Engine) SetRouter(on bool) error {
+// SetRouter turns starting runs of lane r on or off (<lane>/stopped).
+func (e *Engine) SetRouter(r Router, on bool) error {
 	if on {
-		return e.St.Remove("router/stopped")
+		return e.St.Remove(r.key("stopped"))
 	}
-	return e.St.Touch("router/stopped")
+	return e.St.Touch(r.key("stopped"))
 }

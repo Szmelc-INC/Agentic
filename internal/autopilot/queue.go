@@ -129,6 +129,9 @@ func (c Config) LaneOf(t Task) string {
 		return LaneLocal
 	case c.Router.takes(t):
 		return LaneRouter
+	case slices.ContainsFunc(c.Providers, func(r Router) bool { return r.takes(t) }):
+		i := slices.IndexFunc(c.Providers, func(r Router) bool { return r.takes(t) })
+		return c.Providers[i].lane()
 	case c.Wrapi.takes(t):
 		return LaneWrapi
 	}

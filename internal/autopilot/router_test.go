@@ -120,7 +120,7 @@ func TestRouterTick(t *testing.T) {
 	}
 	// guards: hold file, meter status, hold and kill fractions
 	for name, set := range map[string]func(){
-		"stopped":  func() { _ = e.SetRouter(false) },
+		"stopped":  func() { _ = e.SetRouter(e.Cfg.Router, false) },
 		"cooldown": func() { f.status = "cooldown" },
 		"used":     func() { f.used = 0.95 },
 		"maxdaily": func() { e.Cfg.Router.MaxDaily = 3 },
@@ -133,7 +133,7 @@ func TestRouterTick(t *testing.T) {
 		if f.chats.Load() != before {
 			t.Errorf("%s: a run started", name)
 		}
-		if v, _ := e.RouterGuard(context.Background()); v != "hold" {
+		if v, _ := e.RouterGuard(context.Background(), e.Cfg.Router); v != "hold" {
 			t.Errorf("%s: guard %s", name, v)
 		}
 	}
@@ -147,12 +147,12 @@ func TestRouterTick(t *testing.T) {
 	_ = e.St.Remove("router/stopped")
 	_ = e.St.Touch("hold")
 	f.used = 0
-	if v, why := e.RouterGuard(context.Background()); v != "ok" {
+	if v, why := e.RouterGuard(context.Background(), e.Cfg.Router); v != "ok" {
 		t.Fatalf("hold file gated the router lane: %s", why)
 	}
 	// a failed run leaves the lane at once (no retry loop every tick)
 	f.fail = true
-	if _, err := e.RouterRun(context.Background(), q("T-0004", "via-router")); err == nil {
+	if _, err := e.RouterRun(context.Background(), e.Cfg.Router, q("T-0004", "via-router")); err == nil {
 		t.Fatal("want the HTTP 500")
 	}
 	last = rt.sets[len(rt.sets)-1]
@@ -162,7 +162,81 @@ func TestRouterTick(t *testing.T) {
 	if e.Cfg.Router.takes(Task{ID: "T-0004", Kind: "task", Status: "todo", Tags: []string{"autopilot", "via-router-failed"}}) {
 		t.Fatal("a failed task is still on the lane")
 	}
-	if _, err := e.RouterRun(context.Background(), priv); err == nil {
+	if _, err := e.RouterRun(context.Background(), e.Cfg.Router, priv); err == nil {
 		t.Fatal("private task sent to the router")
+	}
+}
+
+func TestProviderLanes(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "autopilot.json")
+	for bad, want := range map[string]string{
+		`{"provider_lanes": [{"name": "GLM", "provider": "zai"}]}`:                                             "slug",
+		`{"provider_lanes": [{"name": "glm"}]}`:                                                                "provider must be set",
+		`{"provider_lanes": [{"name": "glm", "provider": "zai"}, {"name": "glm", "provider": "zai"}]}`:         "twice",
+		`{"provider_lanes": [{"name": "glm", "provider": "zai", "tags": ["via-router"]}]}`:                     "already routes",
+		`{"provider_lanes": [{"name": "glm", "provider": "zai", "enabled": true, "hold": 0.99, "kill": 0.5}]}`: "hold <= kill",
+	} {
+		_ = os.WriteFile(f, []byte(bad), 0o644)
+		if _, err := LoadConfig(f); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", bad, err)
+		}
+	}
+	_ = os.WriteFile(f, []byte(`{"router_lane": {"url": "http://r/v1"}, "provider_lanes": [{"name": "glm", "provider": "zai", "enabled": true}]}`), 0o644)
+	c, err := LoadConfig(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := c.Providers[0]
+	if g.URL != "http://r/v1" || g.Model != "zai" || g.Assignee != "router-glm" || !slices.Equal(g.Tags, []string{"autopilot-glm"}) ||
+		g.Hold != 0.9 || g.Kill != 0.98 || g.Max != 1 || g.Timeout != "5m" || !filepath.IsAbs(g.OutDir) {
+		t.Fatalf("inherit: %+v", g)
+	}
+	if r, err := c.RouterLane("glm"); err != nil || r.Name != "glm" {
+		t.Fatalf("RouterLane glm: %v", err)
+	}
+	if r, err := c.RouterLane(""); err != nil || r.Name != "" {
+		t.Fatalf("RouterLane default: %v", err)
+	}
+	if _, err := c.RouterLane("nope"); err == nil {
+		t.Fatal("RouterLane nope")
+	}
+
+	// a tick: the glm lane takes autopilot-glm, meters the zai row, stops on its own key
+	q := func(id string, tags ...string) Task {
+		return Task{ID: id, Kind: "task", Status: "todo", Title: "say hello " + id, Tags: append([]string{"autopilot"}, tags...)}
+	}
+	e, rt, fr := routerEngine(t, q("T-0011", "autopilot-glm"), q("T-0012", "via-router"))
+	e.Cfg.Router.Enabled = false
+	glm := Router{Name: "glm", Provider: "google", Enabled: true}.inherit(e.Cfg.Router) // fake meter only has a google row
+	e.Cfg.Providers = []Router{glm}
+	if e.Cfg.LaneOf(q("T-0011", "autopilot-glm")) != "router:glm" || e.Cfg.LaneOf(q("T-0012", "via-router")) == "router:glm" {
+		t.Fatal("LaneOf: autopilot-glm → router:glm")
+	}
+	if !e.routerOn() {
+		t.Fatal("routerOn with only a provider lane")
+	}
+	e.routerTick(context.Background(), rt.tasks)
+	if fr.chats.Load() != 1 || !strings.HasPrefix(fr.prompts[0], "google|") || !strings.Contains(fr.prompts[0], "T-0011") {
+		t.Fatalf("chats=%d prompts=%q", fr.chats.Load(), fr.prompts)
+	}
+	last := rt.sets[len(rt.sets)-1]
+	if !strings.HasPrefix(last, "T-0011 ") || !strings.Contains(last, "tags=autopilot,verify,via-router-done") {
+		t.Fatalf("set: %v", rt.sets)
+	}
+	if !strings.Contains(rt.sets[0], "assignee=router-glm") {
+		t.Fatalf("claim: %v", rt.sets)
+	}
+	if !e.St.Has("router/glm.last") {
+		t.Fatal("no router-glm/last")
+	}
+	_ = e.SetRouter(glm, false)
+	if !e.St.Has("router/glm.stopped") || e.St.Has("router/stopped") {
+		t.Fatal("stop must be per lane")
+	}
+	if v, _ := e.RouterGuard(context.Background(), glm); v != "hold" {
+		t.Fatal("stopped glm lane not held")
+	}
+	if v, _ := e.RouterGuard(context.Background(), Router{Name: "x", Provider: "zai", Hold: 0.9, Kill: 0.98}); v != "hold" {
+		t.Fatal("unknown meter row must hold")
 	}
 }
