@@ -54,12 +54,12 @@ type View struct {
 
 // Look gathers a View without changing anything.
 func (e *Engine) Look(ctx context.Context, logLines int) View {
-	v, _ := e.look(ctx, logLines)
+	v, _, _ := e.look(ctx, logLines)
 	return v
 }
 
 // look is Look plus the task listing it was made from.
-func (e *Engine) look(ctx context.Context, logLines int) (View, []Task) {
+func (e *Engine) look(ctx context.Context, logLines int) (View, []Task, error) {
 	now := e.St.Now()
 	v := View{At: now, State: "on", Mode: e.Mode(), Max: e.MaxWorkers(), Trickle: !e.St.Has("trickle-off"),
 		Timer: e.Units.Active(ctx, e.Cfg.Timer), LastTick: e.St.Get("last-tick"), Log: e.St.Tail(logLines),
@@ -95,9 +95,9 @@ func (e *Engine) look(ctx context.Context, logLines int) (View, []Task) {
 	if e.St.Has("stopped") {
 		v.State = "paused"
 	}
-	tasks, err := e.Tasks.List(ctx)
-	if err != nil {
-		v.Errors = append(v.Errors, "tasks: "+err.Error())
+	tasks, listErr := e.Tasks.List(ctx)
+	if listErr != nil {
+		v.Errors = append(v.Errors, "tasks: "+listErr.Error())
 	}
 	title, status := map[string]string{}, map[string]string{}
 	for _, t := range tasks {
@@ -126,7 +126,7 @@ func (e *Engine) look(ctx context.Context, logLines int) (View, []Task) {
 		g := e.Gate(ctx)
 		v.Gate = &g
 	}
-	return v, tasks
+	return v, tasks, listErr
 }
 
 // Workers lists the running workers, without titles and log lines.

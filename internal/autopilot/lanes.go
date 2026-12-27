@@ -80,13 +80,20 @@ type LaneResult struct {
 // LookLanes is Look plus every lane, from one task listing. It also asks the
 // harness for its runs and the router for its meter, each under a short timeout.
 func (e *Engine) LookLanes(ctx context.Context, logLines int) (View, []Lane) {
-	v, tasks := e.look(ctx, logLines)
+	v, lanes, _, _ := e.LookLanesTasks(ctx, logLines)
+	return v, lanes
+}
+
+// LookLanesTasks is LookLanes plus the task listing it was built from (and
+// that listing's error), so a caller needs no second `sz ls`.
+func (e *Engine) LookLanesTasks(ctx context.Context, logLines int) (View, []Lane, []Task, error) {
+	v, tasks, err := e.look(ctx, logLines)
 	b := &laneBook{e: e, tasks: tasks, byID: map[string]Task{}, log: e.St.Since(v.At.Add(-7 * 24 * time.Hour))}
 	for _, t := range tasks {
 		b.byID[t.ID] = t
 	}
 	out := []Lane{b.claude(v), b.wrapi(ctx, v), b.local(ctx, v)}
-	return v, append(out, b.routers(ctx, v)...)
+	return v, append(out, b.routers(ctx, v)...), tasks, err
 }
 
 type laneBook struct {

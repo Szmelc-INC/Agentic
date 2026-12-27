@@ -91,7 +91,7 @@ func init() { tui.RegisterScreen(30, func() tui.Screen { return &myScreen{} }) }
 
 `tui.Screen` is `Title`, `Update(msg, *state.Report)`, `View(*state.Report, w, h)`, `Keys`. Registering the order of a
 placeholder (Profiles 30, Backups 40, ARMY 50) replaces it. Optional interfaces: `Configurable` (gets styles),
-`Filterer` (gets the `/` filter), `Capturer` (takes every key, `q` and digits included, while it shows a prompt).
+`Filterer` (gets the `/` filter), `Capturer` (takes every key, `q` and digits included, while it shows a prompt), `Activatable` (told when it becomes or stops being the visible tab; the Tasks tab skips reloads while hidden and catches up once when shown).
 Screens get `tui.ReportMsg` after every refresh.
 Messages from background loads reach only the active tab, unless they implement `Addressed`.
 

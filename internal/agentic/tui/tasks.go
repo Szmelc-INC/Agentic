@@ -85,19 +85,25 @@ func newSzBackend() *szBackend {
 }
 
 func (b *szBackend) Load(ctx context.Context) (tasksSnap, error) {
+	s := tasksSnap{Cfg: b.cfg}
+	if b.cfgErr == nil && b.eng != nil {
+		// One listing: the lanes are built from it, the views reuse it.
+		var err error
+		if _, s.Lanes, s.Tasks, err = b.eng.LookLanesTasks(ctx, 0); err != nil {
+			return tasksSnap{}, err
+		}
+		s.Auto = true
+		return s, nil
+	}
 	tasks, err := b.src.List(ctx)
 	if err != nil {
 		return tasksSnap{}, err
 	}
-	s := tasksSnap{Cfg: b.cfg, Tasks: tasks}
-	switch {
-	case b.cfgErr != nil:
+	s.Tasks = tasks
+	if b.cfgErr != nil {
 		s.Note = "autopilot config: " + b.cfgErr.Error()
-	case b.eng == nil:
+	} else {
 		s.Note = "the autopilot is not set up on this machine: no queue"
-	default:
-		_, s.Lanes = b.eng.LookLanes(ctx, 0)
-		s.Auto = true
 	}
 	return s, nil
 }
@@ -253,6 +259,8 @@ type tasksScreen struct {
 	rows    [tvCount][]taskRow
 	err     error
 	loading bool
+	active  bool // the visible tab: reports reload only then
+	stale   bool // a report landed while hidden: reload on activation
 	view    int
 	cursor  [tvCount]int
 	filter  string
@@ -270,7 +278,17 @@ type tasksScreen struct {
 func init() { RegisterScreen(80, func() Screen { return &tasksScreen{} }) }
 
 func (s *tasksScreen) Configure(e Env) { s.env = e }
-func (s *tasksScreen) Title() string   { return tasksTitle }
+
+// SetActive: showing the tab catches up on the reports it skipped while hidden.
+func (s *tasksScreen) SetActive(a bool) tea.Cmd {
+	s.active = a
+	if a && s.stale {
+		s.stale = false
+		return s.do(nil)
+	}
+	return nil
+}
+func (s *tasksScreen) Title() string { return tasksTitle }
 func (s *tasksScreen) SetFilter(f string) {
 	s.filter = f
 	s.clampAll()
@@ -407,6 +425,10 @@ func (s *tasksScreen) clampAll() {
 func (s *tasksScreen) Update(msg tea.Msg, _ *state.Report) (Screen, tea.Cmd) {
 	switch msg := msg.(type) {
 	case ReportMsg:
+		if !s.active {
+			s.stale = true // hidden: sz ls + the lanes wait until the tab is shown
+			return s, nil
+		}
 		return s, s.do(nil)
 	case tasksMsg:
 		s.loading = false
