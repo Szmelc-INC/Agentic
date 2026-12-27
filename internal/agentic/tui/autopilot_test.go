@@ -25,6 +25,7 @@ func (*apUnits) Spawn(context.Context, autopilot.Job) error          { return ni
 func (u *apUnits) Stop(context.Context, ...string) error             { u.stopped++; return nil }
 func (u *apUnits) Kick(context.Context) error                        { u.kicked++; return nil }
 func (*apUnits) Disable(context.Context) error                       { return nil }
+func (*apUnits) Detach(context.Context, string, ...string) error     { return nil }
 func (*apUnits) Set(context.Context, string, []string, string) error { return nil }
 func (*apUnits) LastLog(context.Context, string) string              { return "step two" }
 func (*apUnits) Show(context.Context, string) (string, error)        { return "", nil }

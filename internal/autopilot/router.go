@@ -376,6 +376,46 @@ func (e *Engine) routerVerdict(r Router, u RouterUsage, err error) (string, stri
 	return "ok", ""
 }
 
+// RouterUnit is the transient unit the router lanes run in. It is not an ap-*
+// worker unit: the Claude kill never stops it and it takes no worker slot.
+const RouterUnit = "szmelc-autopilot-router"
+
+// routerKick starts RouterTick in its own unit unless it is still running. A
+// router run is one synchronous request of up to its lane timeout (minutes):
+// inside the oneshot tick it would hold the tick, so the hold/kill guard of
+// the Claude workers would wait for it (the timer does not start a tick while
+// the last one is still active).
+func (e *Engine) routerKick(ctx context.Context) {
+	if !e.routerOn() || e.Units.Active(ctx, RouterUnit+".service") {
+		return
+	}
+	if err := e.Units.Detach(ctx, RouterUnit, "router", "tick"); err != nil {
+		e.St.Log("router lanes: start %s FAILED: %v", RouterUnit, err)
+	}
+}
+
+// RouterTick is one pass of the router-kind lanes (`autopilot router tick`, in
+// RouterUnit). A pass that finds another one running is a no-op.
+func (e *Engine) RouterTick(ctx context.Context) error {
+	if err := e.St.Init(); err != nil {
+		return err
+	}
+	if !e.routerOn() || e.St.Has("stopped") {
+		return nil
+	}
+	release, ok, err := e.St.lock("router/lock", false)
+	if err != nil || !ok {
+		return err
+	}
+	defer release()
+	tasks, err := e.Tasks.List(ctx)
+	if err != nil {
+		return err
+	}
+	e.routerTick(ctx, tasks)
+	return nil
+}
+
 // routerTick is the router-kind lanes' part of a tick: per enabled lane, up
 // to max synchronous runs while its guard is ok. Each lane sees the task
 // list as it was at the start of the tick; a task belongs to one lane only.

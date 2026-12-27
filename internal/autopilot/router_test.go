@@ -254,3 +254,39 @@ func TestProviderLanes(t *testing.T) {
 		t.Fatal("unknown meter row must hold")
 	}
 }
+
+// The tick never runs a router request itself: it starts the router unit and
+// goes on to the guard, so a slow lane cannot delay a hold or a kill.
+func TestTickDetachesRouter(t *testing.T) {
+	task := Task{ID: "T-0001", Kind: "task", Status: "todo", Title: "say hello", Tags: []string{"autopilot", "via-router"}}
+	e, rt, f := routerEngine(t, task)
+	u := e.Units.(*fakeUnits)
+	u.running = []string{"ap-t-0009.service"}
+	e.Budget = fakeBudget(plan.Result{U5: 0.99, U7: 0.5, Src: "live"})
+	if err := e.Tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if f.chats.Load() != 0 {
+		t.Fatal("the tick ran a router request itself")
+	}
+	if len(u.detached) != 1 || !slices.Equal(u.detached[0], []string{RouterUnit, "router", "tick"}) {
+		t.Fatalf("detached: %v", u.detached)
+	}
+	if !slices.Contains(u.stopped, "ap-t-0009.service") {
+		t.Fatalf("kill did not stop the worker: %v", u.stopped)
+	}
+	u.running = append(u.running, RouterUnit+".service") // still busy → not started twice
+	if err := e.Tick(context.Background()); err != nil || len(u.detached) != 1 {
+		t.Fatalf("detached again: %v %v", u.detached, err)
+	}
+	// the unit's pass runs the lanes, the Claude hold does not stop them
+	if err := e.RouterTick(context.Background()); err != nil || f.chats.Load() != 1 {
+		t.Fatalf("router tick: chats=%d err=%v sets=%v", f.chats.Load(), err, rt.sets)
+	}
+	_ = e.SetRouter(e.Cfg.Router, false) // lanes off → no unit
+	e.Cfg.Router.Enabled = false
+	u.running = nil
+	if err := e.Tick(context.Background()); err != nil || len(u.detached) != 1 {
+		t.Fatalf("detached with the lanes off: %v %v", u.detached, err)
+	}
+}

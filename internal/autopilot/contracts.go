@@ -77,6 +77,9 @@ type Units interface {
 	Stop(ctx context.Context, units ...string) error
 	Kick(ctx context.Context) error    // run one tick soon, without waiting
 	Disable(ctx context.Context) error // stop scheduling ticks
+	// Detach starts `<Self> ARGS…` as its own transient unit and returns at once
+	// (slow lanes, so the oneshot tick never waits on them).
+	Detach(ctx context.Context, unit string, args ...string) error
 }
 
 // WrapiRun is one run of the WrAPI agent (`wrapi agent ps --json`).

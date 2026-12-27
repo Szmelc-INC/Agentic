@@ -18,10 +18,11 @@ import (
 )
 
 type fakeUnits struct {
-	running []string
-	kicked  int
-	stopped []string
-	jobs    []Job
+	running  []string
+	kicked   int
+	stopped  []string
+	jobs     []Job
+	detached [][]string
 }
 
 func (f *fakeUnits) Running(context.Context) []string { return f.running }
@@ -35,6 +36,10 @@ func (f *fakeUnits) Stop(_ context.Context, u ...string) error {
 }
 func (f *fakeUnits) Kick(context.Context) error    { f.kicked++; return nil }
 func (f *fakeUnits) Disable(context.Context) error { return nil }
+func (f *fakeUnits) Detach(_ context.Context, unit string, args ...string) error {
+	f.detached = append(f.detached, append([]string{unit}, args...))
+	return nil
+}
 
 type fakeTasks []Task
 

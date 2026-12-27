@@ -344,7 +344,10 @@ every key; the lane sends none. v1 is text only: the answer goes to `<out_dir>/<
 (default `~/.local/share/agentic/router-lane/out`) and the task log, then the task goes back to
 Claude tagged `verify` and `via-router-done`; a failed run leaves the lane at once (tag
 `via-router-failed`, no retries). Never private tasks, never a push. Runs are
-synchronous in the tick, at most `max` per tick, each under `timeout`.
+synchronous, at most `max` per lane and pass, each under `timeout`. The pass is not in the tick: the
+tick starts `agentic autopilot router tick` as its own transient unit `szmelc-autopilot-router`
+(unless it still runs) and goes on at once, so a slow lane never delays the Claude hold/kill guard
+(T-0362). That unit is not an `ap-*` worker: the kill does not stop it and it takes no slot.
 
 Guards before every run (the Claude budget hold does not apply: the lane is outside that budget):
 `agentic autopilot router stop`, and the usage
