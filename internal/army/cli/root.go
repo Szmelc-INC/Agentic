@@ -74,14 +74,29 @@ func (e *env) load() error {
 
 // view reads the ledger for display, with ATOMIC's refusals overlaid in memory.
 func (e *env) view() (*quota.State, error) {
-	st, err := quota.Read(e.cfg.Ledger)
-	if err != nil {
-		return nil, err
+	st, warn, err := e.read()
+	if warn != nil {
+		fmt.Fprintln(os.Stderr, "army: warning:", warn)
 	}
-	if _, err := st.AtomicImport(e.cfg.AtomicLedger, e.r, e.now(), e.loc); err != nil {
-		fmt.Fprintln(os.Stderr, "army: warning:", err)
+	return st, err
+}
+
+// quietView is view for a TUI: the import warning is returned next to the
+// state instead of printed over the screen.
+func (e *env) quietView() (*quota.State, error) {
+	st, warn, err := e.read()
+	if err == nil && warn != nil {
+		err = fmt.Errorf("warning: %w", warn)
 	}
-	return st, nil
+	return st, err
+}
+
+func (e *env) read() (st *quota.State, warn, err error) {
+	if st, err = quota.Read(e.cfg.Ledger); err != nil {
+		return nil, nil, err
+	}
+	_, warn = st.AtomicImport(e.cfg.AtomicLedger, e.r, e.now(), e.loc)
+	return st, warn, nil
 }
 
 func printJSON(v any) error {
