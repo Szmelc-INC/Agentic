@@ -413,7 +413,8 @@ off; `--force` skips the guard).
 GLM = `zai`, Gemini = `google`, `wrapi`, `ollama_cloud`, … Each lane has its own `name` (lowercase
 slug), `provider` (its meter row, required), tags (default `autopilot-<name>`), assignee (default
 `router-<name>`), guard and state files (`router/<name>.stopped`, `router/<name>.last`). `model`
-defaults to the provider name (the router's pinned alias); every other empty field inherits
+defaults to the provider name (the router's pinned alias), for `wrapi` to `wrapi/pool` (the router knows no model
+`wrapi` and answers it from another provider, even with the fallback off); every other empty field inherits
 `router_lane`'s (`url`, `timeout`, `out_dir`, `max`, `max_tokens`, `hold`, `kill`). A tag routes to
 one lane only (the config check refuses a shared tag). The router holds and rotates the keys (per
 429); no lane ever sees one. Requests are pinned (`X-Freellm-Fallback: off`, `X-Freellm-Forever: on`): an
@@ -423,9 +424,15 @@ another provider fails the run. Lanes run in config order after `router_lane`, e
 ```json
 "provider_lanes": [
   {"name": "glm", "provider": "zai", "model": "zai/glm-4.7-flash", "enabled": true, "max_daily": 100},
-  {"name": "gemini", "provider": "google", "enabled": true, "max_daily": 100}
+  {"name": "gemini", "provider": "google", "enabled": true, "max_daily": 100},
+  {"name": "wrapi", "provider": "wrapi", "enabled": true, "max_daily": 50, "timeout": "3m"},
+  {"name": "ollama-cloud", "provider": "ollama_cloud", "enabled": false, "model": "ollama_cloud/nemotron-3-super"}
 ]
 ```
+
+`wrapi` holds while a run of the WrAPI agent lane is active (never two runs on one site driver). `ollama_cloud` needs a
+paid plan: without one every model tried answers HTTP 402 (2026-12-28), while the router's meter still says `ok`, so the
+guard does not catch it. Keep it off until there is one.
 
 GLM: name the model. `glm-4.7-flash` is free on the regular Z.ai API (often overloaded: 429 code 1305, short
 waits); GLM-5.x needs a balance (429 code 1113). Do not point the router at the Coding Plan endpoint
@@ -434,6 +441,34 @@ repeated violations can get the account banned.
 
 `agentic autopilot router lanes` lists every lane with its verdict; `--lane NAME` picks one for
 `usage`, `run`, `stop` and `start` (`agentic autopilot router --lane glm run T-0042`).
+
+### ZCode lane (kind `zcode`)
+
+A provider lane with `"kind": "zcode"` is an agent run and not a chat completion: one turn of the ZCode CLI (GLM coding
+plan) in a fresh worktree of the task's `repo: PATH` line, ending in a **draft PR**. Tags, stop/start, `router --lane
+NAME`, the task's way back to Claude (`verify`, `verify-diff`, `via-router-done`) and "failed = off the lane at once" are
+those of the other lanes. **Off by default, and never run live yet** (see Known gaps).
+
+```json
+{"name": "zcode", "kind": "zcode", "enabled": false, "max_daily": 10, "auth_cmd": []}
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `auth_cmd` | empty | command (argv) that prints the model key; empty = the lane holds. The lane never mints or looks up a key itself |
+| `model` | `account:zai-individual-coding-plan/GLM-5.3` | must be of that account: the meter sees no other |
+| `cmd` | `zcode` | the wrapper; must know `--wrapper-info` |
+| `timeout` | `45m` | the whole turn |
+
+- **Guard:** the credit estimate of `agentic army`'s `zai` provider (5h and 7d windows from ZCode's local log) against
+  `hold`; unknown usage holds. No kill: a plan window resets by itself. `max_daily` counts the lane's own runs.
+- **Sandbox (bubblewrap, required):** only the worktree and ZCode's request log are writable, `.git` is read-only, home is
+  empty, the environment is cleared. The model has file tools only: no shell, web or helpers. The network stays open
+  (the CLI needs it). The key is passed over the protocol, not the environment.
+- **PR:** the engine commits (no hooks), pushes `<name>/<ID>-<epoch>` and opens the draft with `gh`. Refused: an empty
+  diff, anything under `.github/`, a nested `.git`. It never merges, and nothing was built or tested: the verifier does that.
+- **Unit:** `szmelc-autopilot-router-<name>`, so a long run does not delay the chat lanes. A task still claimed when the
+  next pass gets the lock is what a dead run left; it goes off the lane. Worktrees are kept in `<out_dir>/../wt`.
 
 ## Tests
 
@@ -451,6 +486,8 @@ AUTOPILOT_LEGACY=/path/to/prototype AUTOPILOT_LEGACY_CONFIG=~/.config/agentic/au
 - Only Claude Code workers (through `centrala`), WrAPI agents and the local lane (`wrapi agent` on a local driver), and only systemd.
 - Local runs pause/resume on the gate at a step boundary of WrAPI's agent; a reply in flight is cut (the model is
   stopped), and the resumed run starts a new chat with a hand-over.
+- The ZCode lane has never finished a live run. Headless, the app-server refuses the account model at `session/create`
+  ([agentic-zcode.md](agentic-zcode.md), Known gaps), so an `auth_cmd` alone is not enough.
 - The TUI tab does not show the WrAPI lane yet (`autopilot status` and `autopilot wrapi` do).
 - A lane run cannot reach the network for commands; research rests on what the web AI itself looks up.
 - The budget is one Claude subscription; limits of other providers ([army](agentic-army.md)) are not used yet.
