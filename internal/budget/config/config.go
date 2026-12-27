@@ -86,6 +86,12 @@ func ConfigDir() string { return filepath.Join(base("XDG_CONFIG_HOME", ".config"
 // OAuthSamplesPath is where every live usage-endpoint reading is appended.
 func OAuthSamplesPath() string { return filepath.Join(DataDir(), "oauth-samples.jsonl") }
 
+// EventsPath is the log of detected free resets and limit changes.
+func EventsPath() string { return filepath.Join(DataDir(), "events.jsonl") }
+
+// RegimePath is the measured 5h:7d ratio, published for the autopilot.
+func RegimePath() string { return filepath.Join(DataDir(), "regime.json") }
+
 // DataDir is $XDG_DATA_HOME/claude-budget (snapshots, watch state).
 func DataDir() string { return filepath.Join(base("XDG_DATA_HOME", ".local", "share"), Name) }
 

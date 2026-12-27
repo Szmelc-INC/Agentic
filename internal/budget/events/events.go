@@ -243,18 +243,32 @@ type Chunk struct {
 // R is Δu7/Δu5 of the chunk.
 func (k Chunk) R() float64 { return k.D7 / k.D5 }
 
+// staleAfterReset is how long after a free 7d reset a jump back towards the old
+// level is taken for an idle session repeating its last reading.
+const staleAfterReset = 5 * time.Hour
+
 // Chunks pools usage growth into estimates of r. Growth is measured against a
 // per-window high-water mark (lagging samples never count twice); a step that
-// crosses either window's reset counts for neither.
+// crosses either window's reset counts for neither. A free 7d reset can keep
+// its resets_at, so the marks restart there and the open chunk is dropped.
 func Chunks(samples []Sample, c Config) []Chunk {
 	c = c.fill()
+	free := resets(samples, "7d", c)
+	var lastFree Event
 	var out []Chunk
 	var cur Chunk
 	var hw5, hw7 float64
 	var r5, r7 time.Time
 	have := false
 	for _, s := range samples {
+		if len(free) > 0 && !s.At.Before(free[0].At) {
+			lastFree, free = free[0], free[1:]
+			have, cur = false, Chunk{}
+		}
 		if s.R5.IsZero() || s.R7.IsZero() || s.R5.Before(s.At) || s.R7.Before(s.At) {
+			continue
+		}
+		if have && s.At.Sub(lastFree.At) < staleAfterReset && s.U7-hw7 > lastFree.Gained/2 {
 			continue
 		}
 		if !have || !near(s.R5, r5, c.Tol5) || !near(s.R7, r7, c.Tol7) {
@@ -325,6 +339,22 @@ func Regimes(samples []Sample, c Config) (Regime, []Event) {
 		pend = nil
 	}
 	return cur, out
+}
+
+// Confirmed reports whether the last Dwell chunks agree with regime r, i.e. the
+// history really measured it (a short or sparse one only assumes the baseline).
+func Confirmed(samples []Sample, r Regime, c Config) bool {
+	c = c.fill()
+	ks := Chunks(samples, c)
+	if len(ks) < c.Dwell {
+		return false
+	}
+	for _, k := range ks[len(ks)-c.Dwell:] {
+		if f := k.R() / r.R; f > c.Band || f < 1/c.Band {
+			return false
+		}
+	}
+	return true
 }
 
 func pooled(ks []Chunk) float64 {
