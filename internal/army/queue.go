@@ -3,7 +3,7 @@ package army
 import (
 	"strings"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/session"
+	"github.com/Szmelc-INC/Agentic/internal/session"
 )
 
 // Item is a board row with its session.

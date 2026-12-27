@@ -11,11 +11,11 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/agentic/state"
-	bconfig "github.com/Szmelc-INC/Agentic-101/internal/budget/config"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/ui"
-	"github.com/Szmelc-INC/Agentic-101/internal/provider"
-	"github.com/Szmelc-INC/Agentic-101/internal/session"
+	"github.com/Szmelc-INC/Agentic/internal/agentic/state"
+	bconfig "github.com/Szmelc-INC/Agentic/internal/budget/config"
+	"github.com/Szmelc-INC/Agentic/internal/budget/ui"
+	"github.com/Szmelc-INC/Agentic/internal/provider"
+	"github.com/Szmelc-INC/Agentic/internal/session"
 )
 
 var t0 = time.Date(2026, 12, 25, 15, 0, 0, 0, time.UTC)

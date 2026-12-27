@@ -10,8 +10,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/agentic/state"
-	"github.com/Szmelc-INC/Agentic-101/internal/session"
+	"github.com/Szmelc-INC/Agentic/internal/agentic/state"
+	"github.com/Szmelc-INC/Agentic/internal/session"
 )
 
 // sessionsScreen: session table; enter opens the board of the selected one.

@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/plan"
+	"github.com/Szmelc-INC/Agentic/internal/budget/plan"
 )
 
 // fakeRouter serves the szmelc-router shapes seen live (2026-12-27).

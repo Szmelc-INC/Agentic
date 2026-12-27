@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/harness"
+	"github.com/Szmelc-INC/Agentic/internal/harness"
 )
 
 // Ops in an apply plan.

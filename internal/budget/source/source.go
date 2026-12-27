@@ -23,7 +23,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/calc"
+	"github.com/Szmelc-INC/Agentic/internal/budget/calc"
 )
 
 // Names of the selectable sources.

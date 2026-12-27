@@ -8,9 +8,9 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/agentic/state"
-	"github.com/Szmelc-INC/Agentic-101/internal/provider"
-	"github.com/Szmelc-INC/Agentic-101/internal/session"
+	"github.com/Szmelc-INC/Agentic/internal/agentic/state"
+	"github.com/Szmelc-INC/Agentic/internal/provider"
+	"github.com/Szmelc-INC/Agentic/internal/session"
 )
 
 type agentRow struct{ runner, task, session, last string }

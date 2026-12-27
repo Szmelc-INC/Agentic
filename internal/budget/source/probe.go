@@ -14,7 +14,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/calc"
+	"github.com/Szmelc-INC/Agentic/internal/budget/calc"
 )
 
 // ProbeArgs is the request the probe sends: the cheapest model, no tools, no

@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/harness"
-	"github.com/Szmelc-INC/Agentic-101/internal/profile"
-	"github.com/Szmelc-INC/Agentic-101/internal/snapshot"
+	"github.com/Szmelc-INC/Agentic/internal/harness"
+	"github.com/Szmelc-INC/Agentic/internal/profile"
+	"github.com/Szmelc-INC/Agentic/internal/snapshot"
 )
 
 func init() { Register(20, configCmd) }

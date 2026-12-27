@@ -16,10 +16,10 @@ import (
 	gstyles "github.com/charmbracelet/glamour/styles"
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/calc"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/config"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/snap"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/ui"
+	"github.com/Szmelc-INC/Agentic/internal/budget/calc"
+	"github.com/Szmelc-INC/Agentic/internal/budget/config"
+	"github.com/Szmelc-INC/Agentic/internal/budget/snap"
+	"github.com/Szmelc-INC/Agentic/internal/budget/ui"
 )
 
 type view int

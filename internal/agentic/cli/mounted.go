@@ -3,8 +3,8 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
-	budgetcli "github.com/Szmelc-INC/Agentic-101/internal/budget/cli"
-	centralacli "github.com/Szmelc-INC/Agentic-101/internal/centrala/cli"
+	budgetcli "github.com/Szmelc-INC/Agentic/internal/budget/cli"
+	centralacli "github.com/Szmelc-INC/Agentic/internal/centrala/cli"
 )
 
 // The standalone binaries claude-budget and centrala are also subcommands:

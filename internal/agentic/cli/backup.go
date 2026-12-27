@@ -10,8 +10,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/backup"
-	"github.com/Szmelc-INC/Agentic-101/internal/harness"
+	"github.com/Szmelc-INC/Agentic/internal/backup"
+	"github.com/Szmelc-INC/Agentic/internal/harness"
 )
 
 func init() { Register(50, backupCmd) }

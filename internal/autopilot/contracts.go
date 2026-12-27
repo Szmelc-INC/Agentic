@@ -20,7 +20,7 @@ package autopilot
 import (
 	"context"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/plan"
+	"github.com/Szmelc-INC/Agentic/internal/budget/plan"
 )
 
 // Task is one item of the task source.

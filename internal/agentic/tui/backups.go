@@ -7,8 +7,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/agentic/state"
-	"github.com/Szmelc-INC/Agentic-101/internal/backup"
+	"github.com/Szmelc-INC/Agentic/internal/agentic/state"
+	"github.com/Szmelc-INC/Agentic/internal/backup"
 )
 
 func init() { RegisterScreen(40, func() Screen { return &backupsScreen{} }) }

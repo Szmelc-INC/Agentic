@@ -11,13 +11,13 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/alert"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/calc"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/config"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/snap"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/source"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/tui"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/ui"
+	"github.com/Szmelc-INC/Agentic/internal/budget/alert"
+	"github.com/Szmelc-INC/Agentic/internal/budget/calc"
+	"github.com/Szmelc-INC/Agentic/internal/budget/config"
+	"github.com/Szmelc-INC/Agentic/internal/budget/snap"
+	"github.com/Szmelc-INC/Agentic/internal/budget/source"
+	"github.com/Szmelc-INC/Agentic/internal/budget/tui"
+	"github.com/Szmelc-INC/Agentic/internal/budget/ui"
 )
 
 func nowCmd(e *env) *cobra.Command {

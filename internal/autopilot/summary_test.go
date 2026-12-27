@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/ui"
+	"github.com/Szmelc-INC/Agentic/internal/budget/ui"
 )
 
 func TestSummarize(t *testing.T) {

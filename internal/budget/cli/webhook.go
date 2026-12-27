@@ -9,7 +9,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/alert"
+	"github.com/Szmelc-INC/Agentic/internal/budget/alert"
 )
 
 // printJSONLine prints v as one compact JSON line.

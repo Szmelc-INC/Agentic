@@ -7,8 +7,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/provider"
-	"github.com/Szmelc-INC/Agentic-101/internal/session"
+	"github.com/Szmelc-INC/Agentic/internal/provider"
+	"github.com/Szmelc-INC/Agentic/internal/session"
 )
 
 // Report is one snapshot of the world.

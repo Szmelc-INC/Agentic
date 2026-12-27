@@ -7,7 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/backup"
+	"github.com/Szmelc-INC/Agentic/internal/backup"
 )
 
 func TestBackupsScreen(t *testing.T) {

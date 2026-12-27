@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/centrala"
+	"github.com/Szmelc-INC/Agentic/internal/centrala"
 )
 
 func TestAutopilotHookExitCode(t *testing.T) {

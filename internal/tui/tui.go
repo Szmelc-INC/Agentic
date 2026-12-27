@@ -19,9 +19,9 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/config"
-	"github.com/Szmelc-INC/Agentic-101/internal/tmux"
-	"github.com/Szmelc-INC/Agentic-101/internal/transcript"
+	"github.com/Szmelc-INC/Agentic/internal/config"
+	"github.com/Szmelc-INC/Agentic/internal/tmux"
+	"github.com/Szmelc-INC/Agentic/internal/transcript"
 )
 
 // Source says which transcript to follow.

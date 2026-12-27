@@ -1,6 +1,6 @@
 # CLAUDE.md template (global, ~/.claude/CLAUDE.md)
 
-<!-- Agentic-101 template. Copy to ~/.claude/CLAUDE.md and edit the bracketed parts.
+<!-- Agentic template. Copy to ~/.claude/CLAUDE.md and edit the bracketed parts.
      Sections: Core, doctrine (Atomic ops, Rapid, WrAPI, Recovery; a block kept by
      `agentic doctrine install`), Lean reading, Git/PR, Orchestration, Session files, STATUS.md handover.
      Background: agents/orchestration.md, agents/session-files.md. -->

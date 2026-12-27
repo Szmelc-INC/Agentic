@@ -38,7 +38,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/gpugate"
+	"github.com/Szmelc-INC/Agentic/internal/gpugate"
 )
 
 // TagLocalDone marks a task the local lane did (the daily review spot-checks these).

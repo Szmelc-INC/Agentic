@@ -16,12 +16,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	bconfig "github.com/Szmelc-INC/Agentic-101/internal/budget/config"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/ui"
-	"github.com/Szmelc-INC/Agentic-101/internal/centrala"
-	"github.com/Szmelc-INC/Agentic-101/internal/session"
+	bconfig "github.com/Szmelc-INC/Agentic/internal/budget/config"
+	"github.com/Szmelc-INC/Agentic/internal/budget/ui"
+	"github.com/Szmelc-INC/Agentic/internal/centrala"
+	"github.com/Szmelc-INC/Agentic/internal/session"
 
-	_ "github.com/Szmelc-INC/Agentic-101/internal/provider/all" // built-in providers
+	_ "github.com/Szmelc-INC/Agentic/internal/provider/all" // built-in providers
 )
 
 // Version is set by -ldflags "-X .../agentic/cli.Version=...".

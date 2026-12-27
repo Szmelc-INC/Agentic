@@ -83,26 +83,26 @@ Set the options in `/config` (each one is a row there) or in `settings.json` und
 At the prompt of a Claude Code terminal session:
 
 ```
-/plugin install teleprompter --marketplace Szmelc-INC/Agentic-101
+/plugin install teleprompter --marketplace Szmelc-INC/Agentic
 ```
 
 Answer `y` to add the marketplace, then pick a scope. From a shell:
 
 ```
-claude plugin install teleprompter --marketplace Szmelc-INC/Agentic-101
+claude plugin install teleprompter --marketplace Szmelc-INC/Agentic
 ```
 
 Install from a local checkout (edits apply after `/reload-plugins`):
 
 ```
-claude plugin marketplace add /path/to/Agentic-101
+claude plugin marketplace add /path/to/Agentic
 claude plugin install teleprompter@agentic-101
 ```
 
 Try it for one session without installing:
 
 ```
-claude --plugin-dir /path/to/Agentic-101/plugins/teleprompter
+claude --plugin-dir /path/to/Agentic/plugins/teleprompter
 ```
 
 ## Limits

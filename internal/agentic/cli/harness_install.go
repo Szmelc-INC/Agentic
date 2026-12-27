@@ -12,7 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/harness"
+	"github.com/Szmelc-INC/Agentic/internal/harness"
 )
 
 // Seams for tests: nothing in the test suite may run a real install or binary.

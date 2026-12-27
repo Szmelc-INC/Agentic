@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/snap"
+	"github.com/Szmelc-INC/Agentic/internal/budget/snap"
 )
 
 const t0 = int64(1_800_000_000)

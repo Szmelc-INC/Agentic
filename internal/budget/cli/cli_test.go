@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/plan"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/route"
+	"github.com/Szmelc-INC/Agentic/internal/budget/plan"
+	"github.com/Szmelc-INC/Agentic/internal/budget/route"
 )
 
 // testEnv isolates HOME/XDG so no real cache, config or snapshots are used,

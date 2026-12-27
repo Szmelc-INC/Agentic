@@ -4,7 +4,7 @@ package main
 import (
 	"os"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/cli"
+	"github.com/Szmelc-INC/Agentic/internal/cli"
 )
 
 func main() { os.Exit(cli.Execute()) }

@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/agentic/state"
-	bconfig "github.com/Szmelc-INC/Agentic-101/internal/budget/config"
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/ui"
-	"github.com/Szmelc-INC/Agentic-101/internal/centrala"
+	"github.com/Szmelc-INC/Agentic/internal/agentic/state"
+	bconfig "github.com/Szmelc-INC/Agentic/internal/budget/config"
+	"github.com/Szmelc-INC/Agentic/internal/budget/ui"
+	"github.com/Szmelc-INC/Agentic/internal/centrala"
 	tea "github.com/charmbracelet/bubbletea"
 )
 

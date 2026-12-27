@@ -11,8 +11,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/harness"
-	"github.com/Szmelc-INC/Agentic-101/internal/snapshot"
+	"github.com/Szmelc-INC/Agentic/internal/harness"
+	"github.com/Szmelc-INC/Agentic/internal/snapshot"
 )
 
 // Unit names of the scheduled backup.
@@ -154,7 +154,7 @@ func ServiceUnit(s Schedule) string {
 	return "# Written by `agentic backup schedule install`; remove with `agentic backup schedule remove`.\n" +
 		"[Unit]\n" +
 		"Description=agentic: scheduled backup\n" +
-		"Documentation=https://github.com/Szmelc-INC/Agentic-101/blob/main/docs/agentic-backup.md\n\n" +
+		"Documentation=https://github.com/Szmelc-INC/Agentic/blob/main/docs/agentic-backup.md\n\n" +
 		"[Service]\n" +
 		"Type=oneshot\n" +
 		"# Optional secrets for --encrypt (mode 0600), never written into this unit.\n" +

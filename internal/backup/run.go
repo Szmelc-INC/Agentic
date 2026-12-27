@@ -14,7 +14,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/snapshot"
+	"github.com/Szmelc-INC/Agentic/internal/snapshot"
 )
 
 // RunOptions tune Run.

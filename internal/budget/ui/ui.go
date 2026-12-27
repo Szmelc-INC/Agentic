@@ -10,7 +10,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/config"
+	"github.com/Szmelc-INC/Agentic/internal/budget/config"
 )
 
 // Styles is the resolved palette.

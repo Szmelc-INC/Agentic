@@ -3,7 +3,7 @@ package autopilot
 import (
 	"slices"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/plan"
+	"github.com/Szmelc-INC/Agentic/internal/budget/plan"
 )
 
 // Modes set the base model and effort of every worker:

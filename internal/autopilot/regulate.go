@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/plan"
+	"github.com/Szmelc-INC/Agentic/internal/budget/plan"
 )
 
 // Regulator (Sernik 2026-12-26): pace the pool so the 7d window is used up by its reset without

@@ -1,5 +1,5 @@
 {
-  description = "Agentic-101: agentic (CLI/TUI), centrala (central session launcher), ctp (Claude teleprompter), claude-budget, statusbar-10k and a Claude Code mod";
+  description = "Agentic: agentic (CLI/TUI), centrala (central session launcher), ctp (Claude teleprompter), claude-budget, statusbar-10k and a Claude Code mod";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -20,7 +20,7 @@
           src = ./.;
           inherit vendorHash;
           subPackages = [ "cmd/ctp" ];
-          ldflags = [ "-s" "-w" "-X github.com/Szmelc-INC/Agentic-101/internal/cli.Version=${version}" ];
+          ldflags = [ "-s" "-w" "-X github.com/Szmelc-INC/Agentic/internal/cli.Version=${version}" ];
           nativeBuildInputs = [ pkgs.installShellFiles pkgs.makeWrapper ];
           postInstall = ''
             installShellCompletion --cmd ctp \
@@ -39,7 +39,7 @@
           '';
           meta = {
             description = "Claude teleprompter: Claude Code's narration in a pinned strip above the session";
-            homepage = "https://github.com/Szmelc-INC/Agentic-101";
+            homepage = "https://github.com/Szmelc-INC/Agentic";
             license = pkgs.lib.licenses.mit;
             mainProgram = "ctp";
           };
@@ -50,7 +50,7 @@
           src = ./.;
           subPackages = [ "cmd/claude-budget" ];
           env.CGO_ENABLED = 0;
-          ldflags = [ "-s" "-w" "-X github.com/Szmelc-INC/Agentic-101/internal/budget/cli.Version=${version}" ];
+          ldflags = [ "-s" "-w" "-X github.com/Szmelc-INC/Agentic/internal/budget/cli.Version=${version}" ];
           nativeBuildInputs = [ pkgs.installShellFiles ];
           postInstall = ''
             installShellCompletion --cmd claude-budget \
@@ -67,7 +67,7 @@
           '';
           meta = {
             description = "Claude Code 5h/7d usage budget: live probe, burn projection, alerts and an agent/effort planner";
-            homepage = "https://github.com/Szmelc-INC/Agentic-101";
+            homepage = "https://github.com/Szmelc-INC/Agentic";
             license = pkgs.lib.licenses.mit;
             mainProgram = "claude-budget";
           };
@@ -78,7 +78,7 @@
           src = ./.;
           subPackages = [ "cmd/agentic" ];
           env.CGO_ENABLED = 0;
-          ldflags = [ "-s" "-w" "-X github.com/Szmelc-INC/Agentic-101/internal/agentic/cli.Version=${version}" ];
+          ldflags = [ "-s" "-w" "-X github.com/Szmelc-INC/Agentic/internal/agentic/cli.Version=${version}" ];
           nativeBuildInputs = [ pkgs.installShellFiles ];
           postInstall = ''
             installShellCompletion --cmd agentic \
@@ -101,7 +101,7 @@
           '';
           meta = {
             description = "One CLI + TUI to find, run and manage agents, providers, sessions and their limits";
-            homepage = "https://github.com/Szmelc-INC/Agentic-101";
+            homepage = "https://github.com/Szmelc-INC/Agentic";
             license = pkgs.lib.licenses.mit;
             mainProgram = "agentic";
           };
@@ -112,7 +112,7 @@
           src = ./.;
           subPackages = [ "cmd/centrala" ];
           env.CGO_ENABLED = 0;
-          ldflags = [ "-s" "-w" "-X github.com/Szmelc-INC/Agentic-101/internal/centrala/cli.Version=${version}" ];
+          ldflags = [ "-s" "-w" "-X github.com/Szmelc-INC/Agentic/internal/centrala/cli.Version=${version}" ];
           nativeBuildInputs = [ pkgs.installShellFiles ];
           postInstall = ''
             ln -s centrala $out/bin/hq
@@ -125,7 +125,7 @@
           '';
           meta = {
             description = "Launch central Claude Code sessions: any mission, from anywhere, one workspace each";
-            homepage = "https://github.com/Szmelc-INC/Agentic-101";
+            homepage = "https://github.com/Szmelc-INC/Agentic";
             license = pkgs.lib.licenses.mit;
             mainProgram = "centrala";
           };

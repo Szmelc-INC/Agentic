@@ -5,6 +5,6 @@
   "license": "MIT",
   "keywords": ["centrala", "workspace", "permissions", "self-config", "launcher"],
   "author": { "name": "Szmelc-INC" },
-  "homepage": "https://github.com/Szmelc-INC/Agentic-101/blob/main/docs/centrala.md",
-  "repository": "https://github.com/Szmelc-INC/Agentic-101"
+  "homepage": "https://github.com/Szmelc-INC/Agentic/blob/main/docs/centrala.md",
+  "repository": "https://github.com/Szmelc-INC/Agentic"
 }

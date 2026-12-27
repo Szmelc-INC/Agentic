@@ -16,7 +16,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/zcode"
+	"github.com/Szmelc-INC/Agentic/internal/zcode"
 )
 
 func init() { Register(95, zcodeCmd) }

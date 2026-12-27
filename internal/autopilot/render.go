@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/budget/ui"
-	"github.com/Szmelc-INC/Agentic-101/internal/gpugate"
+	"github.com/Szmelc-INC/Agentic/internal/budget/ui"
+	"github.com/Szmelc-INC/Agentic/internal/gpugate"
 )
 
 // RenderBudget is the header: state, mode, both windows, last tick.

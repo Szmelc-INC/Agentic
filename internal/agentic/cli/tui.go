@@ -7,7 +7,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/agentic/tui"
+	"github.com/Szmelc-INC/Agentic/internal/agentic/tui"
 )
 
 func init() {

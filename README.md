@@ -1,12 +1,14 @@
-# Agentic-101
+# Agentic
 
-[![CI](https://github.com/Szmelc-INC/Agentic-101/actions/workflows/ci.yml/badge.svg)](https://github.com/Szmelc-INC/Agentic-101/actions/workflows/ci.yml)
+[![CI](https://github.com/Szmelc-INC/Agentic/actions/workflows/ci.yml/badge.svg)](https://github.com/Szmelc-INC/Agentic/actions/workflows/ci.yml)
 ![license](https://img.shields.io/badge/license-MIT-105c5c)
 ![go](https://img.shields.io/badge/Go-1.24+-1f8a8a)
 ![python](https://img.shields.io/badge/Python-3.9+-c0c0c0)
 ![claude code](https://img.shields.io/badge/Claude%20Code-add--ons-1f8a8a)
 
-Agentic 101: a public, practical handbook and toolbox for working with AI agents. It covers agent
+> Formerly Agentic-101 (merged with AI-Lab, now under [`lab/`](lab)).
+
+Agentic: a public, practical handbook and toolbox for working with AI agents. It covers agent
 patterns, providers, harnesses, and the tools and scripts that tie them together. Everything here is
 tested on a real daily setup.
 
@@ -15,6 +17,7 @@ tested on a real daily setup.
 | [`agents/`](agents) | Orchestration patterns: tasks, subagents, budgets, crash-safe session files, a `CLAUDE.md` template |
 | [`providers/`](providers) | Model providers (cloud, free tiers, local): limits, costs, quirks |
 | [`harnesses/`](harnesses) | Agent CLIs and their add-ons, starting with [`claude-code/`](harnesses/claude-code) |
+| [`lab/`](lab) | Merged from AI-Lab: `ai-agents/`, `jimmy/`, `voice-clone/` |
 | [`cmd/`](cmd), [`internal/`](internal) | Go programs (one module): `agentic`, `centrala`, `ctp`, `claude-budget` |
 | [`scripts/`](scripts) | Small standalone helpers |
 | [`docs/`](docs) | Roadmap and design notes |
@@ -154,7 +157,7 @@ Tip: `alias cc='ctp split --'` and start Claude with `cc` (`cc --resume`, `cc --
 **Arch Linux**
 
 ```sh
-git clone https://github.com/Szmelc-INC/Agentic-101 && cd Agentic-101/packaging/arch
+git clone https://github.com/Szmelc-INC/Agentic && cd Agentic/packaging/arch
 makepkg -si
 ```
 
@@ -163,20 +166,20 @@ It installs `ctp` with its zsh/bash/fish completions, `statusbar-10k`, and the t
 **Nix**
 
 ```sh
-nix run github:Szmelc-INC/Agentic-101 -- split
-nix profile install github:Szmelc-INC/Agentic-101
+nix run github:Szmelc-INC/Agentic -- split
+nix profile install github:Szmelc-INC/Agentic
 ```
 
 **Go**
 
 ```sh
-go install github.com/Szmelc-INC/Agentic-101/cmd/ctp@latest
+go install github.com/Szmelc-INC/Agentic/cmd/ctp@latest
 ```
 
 **Claude Code mod** (the in-CLI strip), at the Claude Code prompt:
 
 ```
-/plugin install teleprompter --marketplace Szmelc-INC/Agentic-101
+/plugin install teleprompter --marketplace Szmelc-INC/Agentic
 ```
 
 **Status line:** see [harnesses/claude-code/statusbar/README.md](harnesses/claude-code/statusbar/README.md).

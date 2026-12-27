@@ -2,7 +2,7 @@
 # ~/.config/systemd/user/ (absolute binary path, your scopes and retention).
 [Unit]
 Description=agentic: scheduled backup
-Documentation=https://github.com/Szmelc-INC/Agentic-101/blob/main/docs/agentic-backup.md
+Documentation=https://github.com/Szmelc-INC/Agentic/blob/main/docs/agentic-backup.md
 
 [Service]
 Type=oneshot

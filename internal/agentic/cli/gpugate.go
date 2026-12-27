@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Szmelc-INC/Agentic-101/internal/autopilot"
-	"github.com/Szmelc-INC/Agentic-101/internal/gpugate"
+	"github.com/Szmelc-INC/Agentic/internal/autopilot"
+	"github.com/Szmelc-INC/Agentic/internal/gpugate"
 )
 
 func init() { Register(76, gpuGateCmd) }

@@ -3,7 +3,7 @@
 /packaging/arch/src/
 /packaging/arch/pkg/
 /packaging/arch/*.pkg.tar.*
-/packaging/arch/Agentic-101/
+/packaging/arch/Agentic/
 .claude-plugin/types/
 harnesses/claude-code/plugins/*/.claude-plugin/types/
 __pycache__/

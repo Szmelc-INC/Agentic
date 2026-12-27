@@ -1,8 +1,8 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS := -s -w -X github.com/Szmelc-INC/Agentic-101/internal/cli.Version=$(VERSION)
-BUDGET_LDFLAGS := -s -w -X github.com/Szmelc-INC/Agentic-101/internal/budget/cli.Version=$(VERSION)
-AGENTIC_LDFLAGS := -s -w -X github.com/Szmelc-INC/Agentic-101/internal/agentic/cli.Version=$(VERSION)
-CENTRALA_LDFLAGS := -s -w -X github.com/Szmelc-INC/Agentic-101/internal/centrala/cli.Version=$(VERSION)
+LDFLAGS := -s -w -X github.com/Szmelc-INC/Agentic/internal/cli.Version=$(VERSION)
+BUDGET_LDFLAGS := -s -w -X github.com/Szmelc-INC/Agentic/internal/budget/cli.Version=$(VERSION)
+AGENTIC_LDFLAGS := -s -w -X github.com/Szmelc-INC/Agentic/internal/agentic/cli.Version=$(VERSION)
+CENTRALA_LDFLAGS := -s -w -X github.com/Szmelc-INC/Agentic/internal/centrala/cli.Version=$(VERSION)
 PREFIX  ?= /usr/local
 # systemd --user does not search $(HOME)/.local/lib/systemd/user: home prefixes get the config dir.
 ifeq ($(patsubst $(HOME)/%,home,$(PREFIX)),home)
