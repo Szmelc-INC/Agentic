@@ -213,7 +213,8 @@ worker applies what holds up. Nothing a WrAPI agent writes reaches the board unr
 **Ratings** (`autopilot wrapi ratings`): per driver and metric (`quality speed reliability instructions honesty`) an
 EMA in −10..10. One step: `n += 1; α = clamp(1/(n+1), 0.02, 0.2)`; for a score above the value `α ·= 1/(1 + max(0,
 ρ − 1))`, ρ = the driver's errors per request over the pool's (1 without data), so an error-prone driver rises slower
-and falls as fast as any other; `value += α·(score − value)`. **Error journal** (`wrapi/errors.jsonl`,
+and falls as fast as any other; `value += α·(score − value)`. Only single sites are counted and rated: `pool`, `auto` and
+lists are skipped by the lane and refused by `wrapi rate`. **Error journal** (`wrapi/errors.jsonl`,
 `autopilot wrapi errors`): every line of an ended run's log matching
 `error|timeout|timed out|refused|failed|not submitted|rate.?limit|captcha`, with the log lines before and after it up to
 the neighbouring errors (40 at most each), for calibration.

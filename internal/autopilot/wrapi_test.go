@@ -271,14 +271,14 @@ func TestLaneFailRetriesThenHandsToClaude(t *testing.T) {
 	w.drivers = []WrapiDriver{{Site: "mercury", Score: 90}, {Site: "lumo", Score: 80, Cooldown: 30}, {Site: "low", Score: 40},
 		{Site: "ex", Score: 85, Excluded: "broken"}, {Site: "chatgpt", Score: 70}}
 	old := time.Now().Add(-20 * time.Minute).Unix()
-	seedRun(t, e, laneRun{Task: "T-0001", Run: "r1", Driver: "pool", Attempt: 1, Started: old, Status: "active", Dir: "/o/1"})
+	seedRun(t, e, laneRun{Task: "T-0001", Run: "r1", Driver: "ecosia", Attempt: 1, Started: old, Status: "active", Dir: "/o/1"})
 	w.runs = []WrapiRun{{ID: "r1", Status: "failed", Text: "site refused"}}
 	e.laneTick(context.Background(), rt.tasks)
 	if len(w.starts) != 1 || w.starts[0].Driver != "mercury" {
 		t.Fatalf("retry 1: %+v", w.starts)
 	}
 	rows := e.laneRuns()
-	if rows[0].Status != "failed" || rows[1].Attempt != 2 || rows[1].Status != "active" || e.counts()["pool"].err != 1 {
+	if rows[0].Status != "failed" || rows[1].Attempt != 2 || rows[1].Status != "active" || e.counts()["ecosia"].err != 1 {
 		t.Fatalf("rows %+v counts %v", rows, e.counts())
 	}
 	// attempt 2 fails → the best driver not used yet
@@ -647,5 +647,29 @@ func TestLaneStallSwitchesDriver(t *testing.T) {
 	e.laneTick(context.Background(), rt.tasks)
 	if len(w.stopped) != 0 {
 		t.Fatalf("stopped a pool run: %v", w.stopped)
+	}
+}
+
+// Ratings and counts belong to one site: a spec is refused by the CLI path and
+// skipped by the lane.
+func TestRateOnlySites(t *testing.T) {
+	e, _, rt, w := laneEngine(t, at("HIGH", 0, 0.1, 0.5), task("T-0001", "doing", "P1", "autopilot research"))
+	rt.tasks[0].Assignee = "wrapi"
+	for _, d := range []string{"pool", "auto", "auto:code", "a,b"} {
+		if _, err := e.Rate(d, "quality", 5, "x"); err == nil || !strings.Contains(err.Error(), "not one site") {
+			t.Errorf("Rate(%q) = %v", d, err)
+		}
+	}
+	seedRun(t, e, laneRun{Task: "T-0001", Run: "r1", Driver: "pool", Attempt: 1, Started: time.Now().Add(-10 * time.Minute).Unix(), Status: "active", Dir: "/o/1"})
+	w.runs = []WrapiRun{{ID: "r1", Status: "done", Driver: "pool"}}
+	e.laneTick(context.Background(), rt.tasks)
+	if r := e.Ratings(); len(r) != 0 {
+		t.Errorf("ratings %+v", r)
+	}
+	if sets := strings.Join(rt.sets, "\n"); !strings.Contains(sets, "wrapi rate SITE ") {
+		t.Errorf("hint: %s", sets)
+	}
+	if _, err := e.Rate("mercury", "quality", 5, "x"); err != nil {
+		t.Error(err)
 	}
 }
