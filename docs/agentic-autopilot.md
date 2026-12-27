@@ -186,6 +186,8 @@ WrAPI agents are less trusted than Claude, so the lane isolates them and never l
   drivers this task has not used in its cycle beat used ones. No free driver (or no ranking) → the task waits in the
   queue (no fast failure). An active run on `pool`/`auto`/a list (older rows) may sit on any driver: nothing starts
   beside it.
+  Helpers (`@ask`, `@delegate`, `@digest`) can't break this: WrAPI opens only the sites of the run's own `--driver`
+  and refuses any other the AI names (`client.Within`), so no `--depth 0` is needed here.
 - Own cap (`max`, default 4; `autopilot wrapi max N`); the free drivers cap it too. The Claude 5h/7d hold and kill, the worker cap and the ranker
   gate don't apply; `autopilot stop` stops both lanes, `autopilot wrapi stop` only this one.
 
