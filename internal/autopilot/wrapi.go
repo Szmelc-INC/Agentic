@@ -368,7 +368,11 @@ func (e *Engine) laneDone(ctx context.Context, r laneRun, x WrapiRun, t Task) la
 	e.rate(drv, "speed", 10-20*math.Min(1, mins/60), fmt.Sprintf("auto: %.0f min", mins))
 	_ = e.St.Put("wrapi/fastfail", 0)
 	e.St.Log("wrapi done %s run=%s driver=%s after %.0f min", r.Task, r.Run, drv, mins)
-	rateHint := fmt.Sprintf("%s wrapi rate %s quality|instructions|honesty -10..10 \"why\"", e.Cfg.Self, drv)
+	site := drv
+	if !concrete(drv) {
+		site = "SITE" // the CLI refuses a spec
+	}
+	rateHint := fmt.Sprintf("%s wrapi rate %s quality|instructions|honesty -10..10 \"why\"", e.Cfg.Self, site)
 	if r.Task == RoleReview {
 		body := fmt.Sprintf("WrAPI run %s (driver %s) did the daily review in %s: report.md (audit + 7-day plan) and "+
 			"tasks.sz (proposed tasks as `sz bulk` lines). Nothing of it is applied yet. Check it against the real state "+
@@ -680,7 +684,11 @@ func (e *Engine) counts() map[string]driverCount {
 	return out
 }
 
+// count books requests and errors on one site; a spec (pool, a list) is no site.
 func (e *Engine) count(drv string, req, errs int) {
+	if !concrete(drv) {
+		return
+	}
 	c := e.counts()
 	v := c[drv]
 	c[drv] = driverCount{v.req + req, v.err + errs}
@@ -734,8 +742,12 @@ func RateStep(value float64, n int, score, rho float64) (float64, int) {
 	return value + a*(score-value), n
 }
 
-// rate updates one metric; the caller holds wrapi/lock.
+// rate updates one metric of one site (never of a spec: pool, a list); the
+// caller holds wrapi/lock.
 func (e *Engine) rate(drv, metric string, score float64, why string) {
+	if !concrete(drv) {
+		return
+	}
 	r := e.ratings()
 	k := [2]string{drv, metric}
 	v, n := RateStep(r[k].v, r[k].n, score, rho(e.counts(), drv))
@@ -756,6 +768,10 @@ func (e *Engine) Rate(drv, metric string, score int, why string) (float64, error
 	}
 	if score < -10 || score > 10 || drv == "" {
 		return 0, errors.New("want a driver and a score in -10..10")
+	}
+	if !concrete(drv) {
+		return 0, fmt.Errorf("%q is not one site: rate the site that did the work (see `wrapi agent log RUN -n 5000 | grep conversation`); "+
+			"if several shared the run, rate none", drv)
 	}
 	if err := e.St.Init(); err != nil {
 		return 0, err
