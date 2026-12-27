@@ -129,6 +129,8 @@ func TestTabSwitching(t *testing.T) {
 	if m.active != 1 {
 		t.Fatalf("tab: active=%d", m.active)
 	}
+	want(t, view(m), "scanning agent sessions")
+	m = send(t, m, typ("b")...) // the project's boards
 	want(t, view(m), "20261225-1445-orchestrate", "20261224-0900-refactor", "STATE")
 	m = send(t, m, key(tea.KeyShiftTab), key(tea.KeyShiftTab))
 	if m.active != len(m.screens)-1 { // wraps to the last tab
@@ -218,7 +220,7 @@ func TestQuit(t *testing.T) {
 func TestFilter(t *testing.T) {
 	m := newModel(t, fixture(t))
 	m = send(t, m, key(tea.KeyTab))
-	m = send(t, m, typ("/refac")...)
+	m = send(t, m, typ("b/refac")...)
 	v := view(m)
 	want(t, v, "20261224-0900-refactor", "/refac")
 	notWant(t, v, "orchestrate")
@@ -243,7 +245,7 @@ func TestFilter(t *testing.T) {
 
 func TestSessionBoard(t *testing.T) {
 	m := newModel(t, fixture(t))
-	m = send(t, m, typ("2")...)
+	m = send(t, m, typ("2b")...)
 	m = send(t, m, key(tea.KeyDown))
 	if m.screens[1].(*sessionsScreen).cursor != 1 {
 		t.Fatal("down must move the cursor")
@@ -265,7 +267,7 @@ func TestSessionBoard(t *testing.T) {
 func TestBoardLogsAndScroll(t *testing.T) {
 	r := fixture(t)
 	m := newModel(t, r)
-	m = send(t, m, typ("2")...)
+	m = send(t, m, typ("2b")...)
 	m = send(t, m, key(tea.KeyEnter))
 	m = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 12})
 	v := view(m)
