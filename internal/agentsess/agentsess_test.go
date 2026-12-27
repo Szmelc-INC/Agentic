@@ -263,7 +263,7 @@ func TestMatchFindRunning(t *testing.T) {
 	if _, err := Find(ss, "ab"); err == nil {
 		t.Error("ambiguous prefix must fail")
 	}
-	if !ss[0].Running(t0.Add(time.Minute)) || ss[0].Running(t0.Add(time.Hour)) || ss[1].Running(t0) {
+	if !ss[0].Running(t0.Add(time.Minute)) || ss[0].Running(t0.Add(time.Hour)) || ss[1].Running(t0.Add(3*time.Hour)) {
 		t.Error("running")
 	}
 }

@@ -60,15 +60,14 @@ func (s Session) Label() string {
 	return s.Harness + "/" + s.Kind
 }
 
-// Running: the harness says so, or the session file moved within LiveWithin.
+// Running: a WrAPI run by its status; any other session when its file
+// moved within LiveWithin (centrala's active/done says nothing about a
+// process, zcode's status is the last task's).
 func (s Session) Running(now time.Time) bool {
-	switch s.Status {
-	case "running", "starting":
-		return true
-	case "":
-		return !s.Updated.IsZero() && now.Sub(s.Updated) < LiveWithin
+	if s.Harness == Wrapi || s.Harness == Local {
+		return s.Status == "running" || s.Status == "starting"
 	}
-	return false
+	return !s.Updated.IsZero() && now.Sub(s.Updated) < LiveWithin
 }
 
 // Match reports whether every word of q occurs in harness, kind, id, title,
