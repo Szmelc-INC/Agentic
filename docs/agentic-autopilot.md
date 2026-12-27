@@ -362,14 +362,21 @@ slug), `provider` (its meter row, required), tags (default `autopilot-<name>`), 
 defaults to the provider name (the router's pinned alias); every other empty field inherits
 `router_lane`'s (`url`, `timeout`, `out_dir`, `max`, `max_tokens`, `hold`, `kill`). A tag routes to
 one lane only (the config check refuses a shared tag). The router holds and rotates the keys (per
-429); no lane ever sees one. Lanes run in config order after `router_lane`, each up to its own `max`.
+429); no lane ever sees one. Requests are pinned (`X-Freellm-Fallback: off`, `X-Freellm-Forever: on`): an
+overloaded model is waited for until `timeout`, never replaced by another provider, and an answer from
+another provider fails the run. Lanes run in config order after `router_lane`, each up to its own `max`.
 
 ```json
 "provider_lanes": [
-  {"name": "glm", "provider": "zai", "enabled": true, "max_daily": 100},
+  {"name": "glm", "provider": "zai", "model": "zai/glm-4.7-flash", "enabled": true, "max_daily": 100},
   {"name": "gemini", "provider": "google", "enabled": true, "max_daily": 100}
 ]
 ```
+
+GLM: name the model. `glm-4.7-flash` is free on the regular Z.ai API (often overloaded: 429 code 1305, short
+waits); GLM-5.x needs a balance (429 code 1113). Do not point the router at the Coding Plan endpoint
+(`/api/coding/paas/v4`): the [plan](https://docs.z.ai/devpack/usage-policy) allows only supported tools, and
+repeated violations can get the account banned.
 
 `agentic autopilot router lanes` lists every lane with its verdict; `--lane NAME` picks one for
 `usage`, `run`, `stop` and `start` (`agentic autopilot router --lane glm run T-0042`).
