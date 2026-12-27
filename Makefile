@@ -4,7 +4,12 @@ BUDGET_LDFLAGS := -s -w -X github.com/Szmelc-INC/Agentic-101/internal/budget/cli
 AGENTIC_LDFLAGS := -s -w -X github.com/Szmelc-INC/Agentic-101/internal/agentic/cli.Version=$(VERSION)
 CENTRALA_LDFLAGS := -s -w -X github.com/Szmelc-INC/Agentic-101/internal/centrala/cli.Version=$(VERSION)
 PREFIX  ?= /usr/local
+# systemd --user does not search $(HOME)/.local/lib/systemd/user: home prefixes get the config dir.
+ifeq ($(patsubst $(HOME)/%,home,$(PREFIX)),home)
+UNITDIR ?= $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/systemd/user
+else
 UNITDIR ?= $(PREFIX)/lib/systemd/user
+endif
 
 .PHONY: build test vet fmt completions install clean
 

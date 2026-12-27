@@ -40,6 +40,7 @@ type View struct {
 	Until    *time.Time     `json:"until,omitempty"`
 	Plan     *plan.Result   `json:"plan,omitempty"`
 	LastTick string         `json:"last_tick"`
+	Review   *ReviewRecord  `json:"last_review,omitempty"`
 	Workers  []Worker       `json:"workers"`
 	Queue    []Queued       `json:"queue"`
 	Lane     *LaneView      `json:"wrapi_lane,omitempty"`
@@ -59,6 +60,9 @@ func (e *Engine) Look(ctx context.Context, logLines int) View {
 	if u := e.St.Int("until", 0); u > 0 {
 		t := time.Unix(u, 0)
 		v.Until = &t
+	}
+	if r, ok := e.St.LastReview(); ok {
+		v.Review = &r
 	}
 	running := e.Units.Running(ctx)
 	if p, err := e.plan(ctx, false); err != nil {

@@ -168,7 +168,8 @@ func (e *Engine) rankGate(ctx context.Context, p plan.Result) bool {
 }
 
 // spawnRole starts the curator or the ranker (configured mode, not the live one).
-func (e *Engine) spawnRole(ctx context.Context, role string) bool {
+// lookback (optional) is the review window for the prompt.
+func (e *Engine) spawnRole(ctx context.Context, role string, lookback ...string) bool {
 	mode, effort, model := e.Mode(), "medium", e.Cfg.Models.High
 	if mode == "ECO" {
 		effort = "low"
@@ -176,7 +177,11 @@ func (e *Engine) spawnRole(ctx context.Context, role string) bool {
 	if role == RoleRanker || mode == "ECO" {
 		model = e.Cfg.Models.Normal
 	}
-	return e.spawn(ctx, role, role, PromptData{Mode: mode, Model: model, Effort: effort})
+	d := PromptData{Mode: mode, Model: model, Effort: effort}
+	if len(lookback) > 0 {
+		d.Lookback = lookback[0]
+	}
+	return e.spawn(ctx, role, role, d)
 }
 
 func (e *Engine) spawn(ctx context.Context, id, prompt string, d PromptData) bool {
@@ -310,7 +315,7 @@ func (e *Engine) Tick(ctx context.Context) error {
 	if every := time.Duration(e.Cfg.Limits.ReviewEveryS) * time.Second; every > 0 && err == nil && !e.reviewOnLane() &&
 		!e.alive(ctx, RoleReview) && now.Sub(e.St.ModTime("review.last")) > every {
 		_ = e.St.Touch("review.last")
-		if e.spawnRole(ctx, RoleReview) {
+		if e.spawnRole(ctx, RoleReview, e.recordReview(now, "review started")) {
 			_ = e.St.Remove("wrapi/review.claude")
 		}
 	}

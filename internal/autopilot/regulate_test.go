@@ -184,3 +184,32 @@ func TestRegulateMaxWorkersCapsLadder(t *testing.T) {
 		t.Fatalf("uncapped top = %d", got)
 	}
 }
+
+func TestReviewRecordLookback(t *testing.T) {
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	if d := lookbackSince(ReviewRecord{}, false, now); d != 24*time.Hour {
+		t.Fatalf("no record: %v", d)
+	}
+	if d := lookbackSince(ReviewRecord{At: now.Add(-26 * time.Hour)}, true, now); d != 26*time.Hour {
+		t.Fatalf("since last: %v", d)
+	}
+	if d := lookbackSince(ReviewRecord{At: now.Add(time.Hour)}, true, now); d != 24*time.Hour {
+		t.Fatalf("future record: %v", d)
+	}
+	for d, want := range map[time.Duration]string{20 * time.Minute: "1h", 26 * time.Hour: "26h", 76 * time.Hour: "3d 4h"} {
+		if got := lookbackText(d); got != want {
+			t.Fatalf("lookbackText(%v) = %q, want %q", d, got, want)
+		}
+	}
+	e, _ := engine(t, plan.Result{Tier: "MAX", Agents: 1, U5: 0.2, U7: 0.5, H7: 50, M5: 200, Src: "live"})
+	if got := e.recordReview(now, "review started"); got != "24h" {
+		t.Fatalf("first lookback %q", got)
+	}
+	if got := e.recordReview(now.Add(30*time.Hour), "review started"); got != "30h" {
+		t.Fatalf("second lookback %q", got)
+	}
+	r, ok := e.St.LastReview()
+	if !ok || !r.At.Equal(now.Add(30*time.Hour)) || !strings.Contains(r.Summary, "lookback 30h") {
+		t.Fatalf("record %+v ok=%v", r, ok)
+	}
+}

@@ -231,7 +231,7 @@ once per `probe_cache_s`.
 
 ```sh
 make test build              # vet + gofmt + tests, bin/ctp and bin/claude-budget
-make install PREFIX=$HOME/.local UNITDIR=$HOME/.config/systemd/user
+make install PREFIX=$HOME/.local   # units go to ~/.config/systemd/user (override: UNITDIR=...)
                              # binaries, completions, hook module, user units
 systemctl --user enable --now claude-budget-watch.timer
 ```
