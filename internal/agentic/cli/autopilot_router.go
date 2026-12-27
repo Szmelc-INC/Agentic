@@ -118,6 +118,8 @@ func apRouter(e *Env) *cobra.Command {
 		&cobra.Command{Use: "usage", Short: "The usage meter and the guard verdict", Args: cobra.NoArgs, RunE: usage},
 		&cobra.Command{Use: "lanes", Short: "Every router-kind lane with its guard verdict", Args: cobra.NoArgs, RunE: lanes},
 		run,
+		&cobra.Command{Use: "tick", Short: "One pass of every enabled router-kind lane (the tick starts it in its own unit)", Args: cobra.NoArgs,
+			RunE: withAutopilot(func(cmd *cobra.Command, ap *autopilot.Engine, _ []string) error { return ap.RouterTick(cmd.Context()) })},
 		&cobra.Command{Use: "stop", Short: "Stop starting runs", Args: cobra.NoArgs, RunE: withAutopilot(onoff(false))},
 		&cobra.Command{Use: "start", Short: "Start runs again", Args: cobra.NoArgs, RunE: withAutopilot(onoff(true))},
 	)

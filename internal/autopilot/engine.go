@@ -262,10 +262,19 @@ func (e *Engine) Tick(ctx context.Context) error {
 	if e.St.Has("stopped") {
 		return nil
 	}
+	e.routerKick(ctx) // first: whatever the Claude part below returns, the router lanes go on
+	return e.tick(ctx, now)
+}
+
+// tick is the part of Tick under its lock: the WrAPI and local lanes, then
+// the Claude workers.
+func (e *Engine) tick(ctx context.Context, now time.Time) error {
+	var err error
 	// The lanes first: the Claude budget below (plan, guard, ranker gate, drain) does not limit them.
+	// The router lanes are not here: they run synchronously, so they get their own unit (routerKick).
 	var tasks []Task
 	listed := false
-	if wl := e.laneOn() && !e.St.Has("wrapi/stopped"); wl || e.localOn() || e.routerOn() {
+	if wl := e.laneOn() && !e.St.Has("wrapi/stopped"); wl || e.localOn() {
 		listed = true
 		if tasks, err = e.listTasks(ctx); err == nil {
 			if wl {
@@ -274,10 +283,6 @@ func (e *Engine) Tick(ctx context.Context) error {
 			}
 			if err == nil && e.localOn() {
 				e.localTick(ctx, tasks)
-				tasks, err = e.Tasks.List(ctx)
-			}
-			if err == nil && e.routerOn() {
-				e.routerTick(ctx, tasks)
 				tasks, err = e.Tasks.List(ctx)
 			}
 		}

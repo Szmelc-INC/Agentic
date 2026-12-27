@@ -171,6 +171,32 @@ func (s Systemd) Kick(ctx context.Context) error {
 	return err
 }
 
+// Detach implements Units.
+func (s Systemd) Detach(ctx context.Context, unit string, args ...string) error {
+	argv, err := s.detachArgs(unit, args...)
+	if err != nil {
+		return err
+	}
+	_, err = run(ctx, nil, argv[0], argv[1:]...)
+	return err
+}
+
+func (s Systemd) detachArgs(unit string, args ...string) ([]string, error) {
+	self := strings.Fields(s.Cfg.Self)
+	if len(self) == 0 {
+		return nil, fmt.Errorf("self command not set")
+	}
+	bin, err := exec.LookPath(self[0])
+	if err != nil {
+		return nil, fmt.Errorf("self command: %w", err)
+	}
+	h := home()
+	a := []string{"systemd-run", "--user", "--quiet", "--collect", "--unit=" + unit,
+		"-p", "RuntimeMaxSec=" + s.Cfg.Limits.RuntimeMax, "-p", "Nice=" + strconv.Itoa(s.Cfg.Limits.Nice),
+		"-E", "PATH=" + s.Cfg.Path, "-E", "HOME=" + h, "--working-directory=" + h, bin}
+	return append(append(a, self[1:]...), args...), nil
+}
+
 // Disable implements Units.
 func (s Systemd) Disable(ctx context.Context) error {
 	_, err := systemctl(ctx, "disable", "--now", s.Cfg.Timer)
@@ -567,6 +593,10 @@ func (d dryUnits) Stop(_ context.Context, units ...string) error {
 	return nil
 }
 func (d dryUnits) Kick(context.Context) error { fmt.Fprintln(d.w, "kick"); return nil }
+func (d dryUnits) Detach(_ context.Context, unit string, args ...string) error {
+	fmt.Fprintf(d.w, "detach  %s %s\n", unit, strings.Join(args, " "))
+	return nil
+}
 func (d dryUnits) Disable(context.Context) error {
 	fmt.Fprintln(d.w, "disable timer")
 	return nil
