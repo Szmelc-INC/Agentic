@@ -89,6 +89,12 @@ func ConfigDir() string { return filepath.Join(base("XDG_CONFIG_HOME", ".config"
 // OAuthSamplesPath is where every live usage-endpoint reading is appended.
 func OAuthSamplesPath() string { return filepath.Join(DataDir(), "oauth-samples.jsonl") }
 
+// OAuthKeysPath lists the key names of the latest usage-endpoint response.
+func OAuthKeysPath() string { return filepath.Join(DataDir(), "oauth-keys.json") }
+
+// OAuthKeysSeenPath is the key names and non-null keys already announced.
+func OAuthKeysSeenPath() string { return filepath.Join(DataDir(), "oauth-keys-seen.json") }
+
 // EventsPath is the log of detected free resets and limit changes.
 func EventsPath() string { return filepath.Join(DataDir(), "events.jsonl") }
 

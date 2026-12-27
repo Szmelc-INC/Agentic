@@ -15,7 +15,7 @@ func TestRecordAppendsSampleAndKeys(t *testing.T) {
 	keys := filepath.Join(dir, "oauth-keys.json")
 	now := time.Unix(1_800_000_000, 0)
 	body := []byte(`{"five_hour":{"utilization":42.5,"resets_at":"2027-01-15T08:00:00Z"},` +
-		`"seven_day":{"utilization":3,"resets_at":null},"extra_promo":{"factor":2}}`)
+		`"seven_day":{"utilization":3,"resets_at":null},"extra_promo":{"factor":2},"promo_credits":null}`)
 	for i := 0; i < 2; i++ {
 		if err := Record(body, now, samples, keys); err != nil {
 			t.Fatal(err)
@@ -52,6 +52,17 @@ func TestRecordAppendsSampleAndKeys(t *testing.T) {
 	}
 	if strings.Contains(string(kb), "42.5") {
 		t.Fatal("keys file must not store values")
+	}
+	sb, err := os.ReadFile(SetPath(keys))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var set []string
+	if err := json.Unmarshal(sb, &set); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(set, ",") != "extra_promo,five_hour,seven_day" {
+		t.Fatalf("set must list the non-null top-level keys only: %v", set)
 	}
 }
 
