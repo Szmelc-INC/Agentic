@@ -412,3 +412,23 @@ func TestPrepareHidesLaneDir(t *testing.T) {
 		t.Fatalf("git status: %q", st)
 	}
 }
+
+// A task the model declines at once is an attempt, not a sign that the model
+// server is down: it goes to Claude and never stops the lane.
+func TestLocalDeclinedIsAnAttempt(t *testing.T) {
+	doing := task("T-0001", "doing", "P1", "autopilot via-local research")
+	doing.Assignee = "local"
+	e, _, rt, l, g := localEngine(t, plan.Result{Agents: 1, Tier: "HIGH", Src: "live"}, doing)
+	g.open = true
+	_ = e.St.Put("local/fastfail", laneFastStop-1)
+	_ = e.saveRunsAt("local", []laneRun{{Task: "T-0001", Run: "loc-1", Driver: "ollama-uncensored", Attempt: e.Cfg.Local.Attempts,
+		Started: time.Now().Unix() - 5, Status: "active"}})
+	l.runs = []WrapiRun{{ID: "loc-1", Status: "failed", Text: "the model declined the task: I can't help with that."}}
+	if err := e.Tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if e.St.Has("local/stopped") || e.St.Int("local/fastfail", 0) != 0 || len(l.starts) != 0 ||
+		!slices.ContainsFunc(rt.sets, func(x string) bool { return strings.Contains(x, "→ claude") }) {
+		t.Fatalf("stopped %v, fastfail %d, starts %d, sets %q", e.St.Has("local/stopped"), e.St.Int("local/fastfail", 0), len(l.starts), rt.sets)
+	}
+}
