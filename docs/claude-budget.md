@@ -169,7 +169,9 @@ About every 15 minutes a check compares the real burn with both forecasts:
 - probe: a fresh 5h window always gets one agent, or an idle pool never learns.
 
 Agent-minutes come from the Claude Code transcripts (subagents included): 5-minute
-bins in which an agent got an answer from a `claude-*` model. Only times are used. A
+bins in which an agent got an answer from a `claude-*` model. Only times are used.
+The autopilot counts workers without their subagents, so each row also has `main_min`,
+and `b5` and `pause5`, which differ between callers. A
 new window, a free reset, a full window and a gap over 30 minutes teach nothing.
 
 `claude-budget shadow` adds the log up; `--replay` runs the same steps over the

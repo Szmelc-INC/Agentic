@@ -77,6 +77,9 @@ func shadowCmd(e *env) *cobra.Command {
 				fmt.Printf("%-14s %7.0f%%  %14s\n", "learned mean", s.Mean*100, per(s.Mean))
 				fmt.Printf("%-14s %7.0f%%  %14s  %.0f%% (goal 5%%)\n", "learned bound", s.Upper*100, per(s.Upper), s.MissUpper*100)
 			}
+			if s.MainMin > 0 && s.MainMin < s.AgentMin {
+				fmt.Printf("subagents count as agents: %.2f agents per main session\n", s.AgentMin/s.MainMin)
+			}
 			fmt.Printf("agents: the learned plan allows fewer after %d checks, more after %d\n", s.Fewer, s.More)
 			if s.IdleSpent > 0 {
 				fmt.Printf("burnt without a local agent: %.1f%% of a 5h window\n", s.IdleSpent*100)

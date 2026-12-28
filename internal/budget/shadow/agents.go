@@ -16,9 +16,15 @@ import (
 // got at least one answer from the model there.
 const binSec = 300
 
-// Tracks are the answer times (epoch seconds) of each agent, one entry per
-// transcript. Subagents have transcripts of their own.
-type Tracks [][]int64
+// Track is one agent (one transcript) and the times of its answers in epoch
+// seconds. Subagents have transcripts of their own.
+type Track struct {
+	Sub   bool // a subagent of another session
+	Times []int64
+}
+
+// Tracks are all agents.
+type Tracks []Track
 
 // ReadTracks collects the answers since the given time from the Claude Code
 // transcripts under root. It keeps times only, never content. Answers of other
@@ -46,7 +52,7 @@ func ReadTracks(root string, since time.Time) (Tracks, error) {
 		}
 		defer f.Close()
 		if t := answers(f, since.Unix(), seen); len(t) > 0 {
-			out = append(out, t)
+			out = append(out, Track{Sub: filepath.Base(filepath.Dir(path)) == "subagents", Times: t})
 		}
 		return nil
 	})
@@ -84,18 +90,22 @@ func answers(r io.Reader, since int64, seen map[string]bool) []int64 {
 }
 
 // AgentMinutes sums, over all agents, the length of the bins of (from, to] in
-// which the agent was active.
-func (t Tracks) AgentMinutes(from, to time.Time) float64 {
+// which the agent was active. main leaves the subagents out.
+func (t Tracks) AgentMinutes(from, to time.Time) (all, main float64) {
 	a, b := from.Unix(), to.Unix()
-	var sec int64
-	for _, times := range t {
+	for _, k := range t {
+		var sec int64
 		bins := map[int64]bool{}
-		for _, ts := range times {
+		for _, ts := range k.Times {
 			if i := (ts - a - 1) / binSec; ts > a && ts <= b && !bins[i] {
 				bins[i] = true
 				sec += min(binSec, b-a-i*binSec)
 			}
 		}
+		all += float64(sec) / 60
+		if !k.Sub {
+			main += float64(sec) / 60
+		}
 	}
-	return float64(sec) / 60
+	return all, main
 }

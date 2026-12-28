@@ -51,6 +51,7 @@ type Row struct {
 	U5       float64   `json:"u5"`
 	Skip     string    `json:"skip,omitempty"`
 	AgentMin float64   `json:"agent_min"`
+	MainMin  float64   `json:"main_min"` // agent_min without subagents: what the autopilot counts as workers
 	Spent    float64   `json:"spent"`
 	Const    float64   `json:"const"` // forecast of the constant
 	Mean     float64   `json:"mean"`  // learned mean
@@ -81,7 +82,7 @@ func Caps(l plan.Learned, r calc.Reading, now time.Time, c plan.Consts) Cap {
 // Step feeds one reading. It returns a row when the reading ends a check, else
 // nil and an unchanged state. active counts the agent-minutes of an interval;
 // when it fails the state stays as it was.
-func Step(s State, r calc.Reading, now time.Time, c plan.Consts, active func(from, to time.Time) (float64, error)) (State, *Row, error) {
+func Step(s State, r calc.Reading, now time.Time, c plan.Consts, active func(from, to time.Time) (all, main float64, err error)) (State, *Row, error) {
 	anchor := State{Learned: s.Learned, At: r.At, U5: r.U5, R5: r.R5}
 	if s.Learned.B <= 0 || s.At.IsZero() {
 		anchor.Learned = plan.NewLearned(c.B5)
@@ -105,11 +106,11 @@ func Step(s State, r calc.Reading, now time.Time, c plan.Consts, active func(fro
 	case r.U5 >= full:
 		row.Skip = SkipFull
 	default:
-		am, err := active(s.At, r.At)
+		am, mm, err := active(s.At, r.At)
 		if err != nil {
 			return s, nil, err
 		}
-		row.AgentMin, row.Spent = am, max(0, r.U5-s.U5)
+		row.AgentMin, row.MainMin, row.Spent = am, mm, max(0, r.U5-s.U5)
 		row.Const = c.B5 * am
 		row.Mean, row.Upper = s.Learned.Mean(am), s.Learned.Upper(am)
 		anchor.Learned.Observe(am, row.Spent)
@@ -133,9 +134,10 @@ func (f Files) Run(r calc.Reading, now time.Time, c plan.Consts) (Cap, error) {
 	if err != nil {
 		return Cap{}, err
 	}
-	next, row, err := Step(s, r, now, c, func(from, to time.Time) (float64, error) {
+	next, row, err := Step(s, r, now, c, func(from, to time.Time) (float64, float64, error) {
 		t, err := ReadTracks(f.Projects, from)
-		return t.AgentMinutes(from, to), err
+		all, main := t.AgentMinutes(from, to)
+		return all, main, err
 	})
 	if err != nil {
 		return Cap{}, err
@@ -222,8 +224,9 @@ func Replay(rs []calc.Reading, c plan.Consts, t Tracks) []Row {
 		out []Row
 	)
 	for _, r := range rs {
-		next, row, _ := Step(s, r, r.At, c, func(from, to time.Time) (float64, error) {
-			return t.AgentMinutes(from, to), nil
+		next, row, _ := Step(s, r, r.At, c, func(from, to time.Time) (float64, float64, error) {
+			all, main := t.AgentMinutes(from, to)
+			return all, main, nil
 		})
 		if s = next; row != nil {
 			out = append(out, *row)
@@ -242,6 +245,7 @@ type Summary struct {
 	IdleSpent float64   `json:"idle_spent"` // burnt during them: other devices, claude.ai
 	Active    int       `json:"active"`     // checks that taught something
 	AgentMin  float64   `json:"agent_min"`
+	MainMin   float64   `json:"main_min"`
 	// Sums over the active checks, in 5h windows.
 	Spent float64 `json:"spent"`
 	Const float64 `json:"const"`
@@ -280,6 +284,7 @@ func Summarize(rows []Row) Summary {
 		}
 		s.Active++
 		s.AgentMin += r.AgentMin
+		s.MainMin += r.MainMin
 		s.Spent += r.Spent
 		s.Const += r.Const
 		s.Mean += r.Mean

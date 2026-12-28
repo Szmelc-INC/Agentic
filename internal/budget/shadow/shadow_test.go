@@ -27,7 +27,10 @@ func TestStep(t *testing.T) {
 	if row != nil || start.Learned != plan.NewLearned(c.B5) {
 		t.Fatalf("first reading: %+v %+v", start, row)
 	}
-	two := func(from, to time.Time) (float64, error) { return 2 * to.Sub(from).Minutes(), nil }
+	two := func(from, to time.Time) (float64, float64, error) {
+		m := to.Sub(from).Minutes()
+		return 2 * m, m, nil
+	}
 	for _, k := range []struct {
 		name   string
 		r      calc.Reading
@@ -64,8 +67,8 @@ func TestStep(t *testing.T) {
 	if next, row, _ := Step(idle, reading(3, 0, 303), at(3), c, two); row != nil || !next.At.Equal(at(3)) {
 		t.Errorf("unstarted window: %+v %+v", next, row)
 	}
-	if next, _, err := Step(start, reading(16, 0.2, 300), at(16), c, func(_, _ time.Time) (float64, error) {
-		return 0, errors.New("x")
+	if next, _, err := Step(start, reading(16, 0.2, 300), at(16), c, func(_, _ time.Time) (float64, float64, error) {
+		return 0, 0, errors.New("x")
 	}); err == nil || next != start {
 		t.Error("a failed count must keep the state")
 	}
@@ -94,15 +97,15 @@ func TestAgentMinutes(t *testing.T) {
 			`{"type":"user","timestamp":"2026-12-28T06:12:00Z","message":{"content":"\"assistant\" \"usage\""}}`+"\n"+
 			line("a2", m, at(17))+line("late", m, at(19)))
 	write(t, filepath.Join(root, "p", "a", "subagents", "agent-1.jsonl"), line("b1", m, at(2)))
-	write(t, filepath.Join(root, "p", "fork.jsonl"), line("b1", m, at(2)))
+	write(t, filepath.Join(root, "p", "a", "subagents", "fork.jsonl"), line("b1", m, at(2)))
 	write(t, filepath.Join(root, "p", "routed.jsonl"), line("r1", "other-model", at(3)))
 	tr, err := ReadTracks(root, at(0))
 	if err != nil {
 		t.Fatal(err)
 	}
 	// a: bins 0-5, 5-10, 15-18; the subagent or its copy: 0-5.
-	if got := tr.AgentMinutes(at(0), at(18)); got != 18 {
-		t.Errorf("agent-minutes = %v, want 18 (%v)", got, tr)
+	if all, main := tr.AgentMinutes(at(0), at(18)); all != 18 || main != 13 {
+		t.Errorf("agent-minutes = %v, main %v, want 18 and 13 (%v)", all, main, tr)
 	}
 }
 
