@@ -12,6 +12,7 @@ import (
 	"github.com/Szmelc-INC/Agentic/internal/budget/events"
 	"github.com/Szmelc-INC/Agentic/internal/budget/plan"
 	"github.com/Szmelc-INC/Agentic/internal/budget/promo"
+	"github.com/Szmelc-INC/Agentic/internal/budget/shadow"
 	"github.com/Szmelc-INC/Agentic/internal/budget/source"
 )
 
@@ -55,11 +56,13 @@ func planCmd(e *env) *cobra.Command {
 			}
 			res := plan.Plan(r, now, k)
 			b := burn(res, now, k)
+			sh := shadowCap(r, now, k)
 			if asJSON {
 				return printJSONLine(struct {
 					plan.Result
-					Burn plan.Burn `json:"burn"`
-				}{res, b})
+					Burn   plan.Burn   `json:"burn"`
+					Shadow *shadow.Cap `json:"shadow,omitempty"`
+				}{res, b, sh})
 			}
 			fmt.Println(res.Line() + " · " + b.String())
 			return nil
