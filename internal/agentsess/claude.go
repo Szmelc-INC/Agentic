@@ -7,7 +7,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 )
 
 const (
@@ -22,11 +24,10 @@ func listClaude(o Options) ([]Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []Session
-	for _, p := range files {
+	return scanFiles(files, func(p string) (Session, bool) {
 		fi, err := os.Stat(p)
 		if err != nil || fi.Size() == 0 {
-			continue
+			return Session{}, false
 		}
 		s := readClaude(p, fi.Size())
 		s.Harness, s.Path, s.Updated = Claude, p, fi.ModTime()
@@ -34,13 +35,45 @@ func listClaude(o Options) ([]Session, error) {
 			s.ID = strings.TrimSuffix(filepath.Base(p), ".jsonl")
 		}
 		if s.Cwd == "" && s.Title == "" {
-			continue // queue-only or empty stub
+			return Session{}, false // queue-only or empty stub
 		}
 		s.Argv = []string{"claude", "--resume", s.ID}
-		out = append(out, s)
-	}
-	return out, nil
+		return s, true
+	}), nil
 }
+
+// scanFiles runs read over files on a few goroutines and keeps, in file
+// order, the sessions it accepts.
+func scanFiles(files []string, read func(string) (Session, bool)) []Session {
+	found := make([]*Session, len(files))
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for range min(len(files), runtime.GOMAXPROCS(0), 8) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				if s, ok := read(files[i]); ok {
+					found[i] = &s
+				}
+			}
+		}()
+	}
+	for i := range files {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+	var out []Session
+	for _, s := range found {
+		if s != nil {
+			out = append(out, *s)
+		}
+	}
+	return out
+}
+
+var customTitle = []byte(`"custom-title"`)
 
 type claudeLine struct {
 	Type        string `json:"type"`
@@ -67,7 +100,10 @@ func readClaude(p string, size int64) Session {
 		br := bufio.NewReaderSize(r, 64<<10)
 		for i := 0; ; i++ {
 			line, err := br.ReadBytes('\n')
-			if len(line) > 0 && !(skipFirst && i == 0) {
+			// Once id, cwd and the first prompt are known only a rename matters:
+			// decoding every line is what a scan would spend its time on.
+			known := s.ID != "" && s.Cwd != "" && first != ""
+			if len(line) > 0 && !(skipFirst && i == 0) && (!known || bytes.Contains(line, customTitle)) {
 				var l claudeLine
 				if json.Unmarshal(bytes.TrimSpace(line), &l) == nil {
 					if s.ID == "" && l.SessionID != "" {
