@@ -18,10 +18,11 @@ const (
 	avQuota
 	avPlan
 	avEvents
+	avScan
 	avCount
 )
 
-var armyViews = [avCount]string{"Providers", "Roster", "Quota", "Plan", "Events"}
+var armyViews = [avCount]string{"Providers", "Roster", "Quota", "Plan", "Events", "Scan"}
 
 // armyWorkers holds the ARMY tab's views of the worker roster and the shared
 // quota ledger (the one `army take` writes, not the provider ledger), and the
@@ -37,6 +38,7 @@ type armyWorkers struct {
 	data   *armyLoadMsg      // nil until the first load landed
 	cards  map[string]string // rendered worker cards, dropped on every load
 	armyPlan
+	scan armyScan // army_scan.go
 }
 
 // armyLoadMsg is one read of the config, roster, quota ledger and events.
@@ -69,6 +71,9 @@ func (v *armyWorkers) load() tea.Cmd {
 	if !v.active || v.view == avProviders || v.view == avPlan {
 		return nil
 	}
+	if v.view == avScan {
+		return readScan
+	}
 	return readArmy
 }
 
@@ -83,6 +88,10 @@ func (v *armyWorkers) key(k string) tea.Cmd {
 		return v.show(v.view + 1)
 	case "p":
 		v.openAsk()
+	case "s":
+		return v.askScan()
+	case "x":
+		v.scan.stop()
 	case "a":
 		v.all = !v.all
 	case "up", "k":
@@ -136,6 +145,8 @@ func (v *armyWorkers) render(s ui.Styles, filter string, w, h int) string {
 	switch {
 	case v.view == avPlan: // needs neither the loaded files nor a healthy roster
 		return v.planView(s, w, h)
+	case v.view == avScan:
+		return v.scanView(s, filter, w, h)
 	case v.data == nil:
 		return s.Dim.Render("loading…")
 	case v.data.st == nil:

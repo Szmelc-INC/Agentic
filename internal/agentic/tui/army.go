@@ -33,7 +33,13 @@ func (a *armyScreen) Keys() []Key {
 	if a.workers.ask != nil {
 		return []Key{{"enter", "size the job"}, {"esc", "cancel"}}
 	}
-	ks := []Key{{"←/→", "view"}, {"p", "plan a job"}}
+	if a.workers.scan.consent != nil {
+		return []Key{{"y", "start the scan"}, {"space", "disk on/off"}, {"↑/↓", "disk"}, {"esc", "cancel"}}
+	}
+	ks := []Key{{"←/→", "view"}, {"p", "plan a job"}, {"s", "scan"}}
+	if a.workers.scan.run != nil {
+		ks = append(ks, Key{"x", "stop"})
+	}
 	switch a.workers.view {
 	case avRoster:
 		ks = append(ks, Key{"↑/↓", "worker"}, Key{"J/K", "scroll card"})
@@ -41,6 +47,8 @@ func (a *armyScreen) Keys() []Key {
 		ks = append(ks, Key{"↑/↓", "scroll"}, Key{"a", "all limits"})
 	case avPlan:
 		ks = append(ks, Key{"↑/↓", "scroll"}, Key{"a", "all"})
+	case avScan:
+		ks = append(ks, Key{"↑/↓", "scroll"}, Key{"a", "every path"}, Key{"/", "filter"})
 	case avEvents:
 		ks = append(ks, Key{"↑/↓", "scroll"})
 	default:
@@ -49,8 +57,11 @@ func (a *armyScreen) Keys() []Key {
 	return ks
 }
 
-// Captures: the open path prompt takes every key (q, digits, / …).
-func (a *armyScreen) Captures(string) bool { return a.workers.ask != nil }
+// Captures: the open path prompt and the scan's consent question take every
+// key (q, digits, / …).
+func (a *armyScreen) Captures(string) bool {
+	return a.workers.ask != nil || a.workers.scan.consent != nil
+}
 
 // SetActive: showing the tab reloads the open workers view.
 func (a *armyScreen) SetActive(on bool) tea.Cmd {
@@ -74,9 +85,14 @@ func (a *armyScreen) Update(msg tea.Msg, r *state.Report) (Screen, tea.Cmd) {
 		a.workers.loaded(msg)
 	case armyPlanMsg:
 		a.workers.planned(msg)
+	case armyScanPlanMsg, armyScanCacheMsg, armyScanTickMsg, armyScanDoneMsg:
+		return a, a.workers.scanMsg(msg)
 	case tea.KeyMsg:
 		if a.workers.ask != nil {
 			return a, a.workers.askKey(msg)
+		}
+		if a.workers.scan.consent != nil {
+			return a, a.workers.consentKey(msg.String())
 		}
 		return a, a.workers.key(msg.String())
 	}

@@ -65,7 +65,7 @@ func press(t *testing.T, m Model, msg tea.Msg) Model {
 	m = nm.(Model)
 	if cmd != nil {
 		switch l := cmd().(type) {
-		case armyLoadMsg, armyPlanMsg:
+		case armyLoadMsg, armyPlanMsg, armyScanPlanMsg, armyScanCacheMsg:
 			m = send(t, m, l)
 		}
 	}
@@ -95,6 +95,8 @@ func TestArmyWorkersViews(t *testing.T) {
 
 	m = press(t, m, key(tea.KeyRight))
 	want(t, view(m), "[Events]", "take", "mark", "quota-429")
+	m = press(t, m, key(tea.KeyRight))
+	want(t, view(m), "[Scan]", "no scan yet")
 	m = press(t, m, key(tea.KeyRight)) // wraps
 	want(t, view(m), "[Providers]", "PROVIDER")
 }
