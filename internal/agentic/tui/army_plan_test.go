@@ -35,7 +35,9 @@ func TestArmyPlan(t *testing.T) {
 		t.Fatal("the prompt leaked a key to the core")
 	}
 	m = press(t, m, key(tea.KeyEnter))
-	want(t, view(m), "plan "+dir[:20], "3 items", "recommended")
+	want(t, view(m), "plan "+dir[:20], "3 items")
+	want(t, view(send(t, m, tea.WindowSizeMsg{Width: 100, Height: 100})), "recommended", "skipped (a: why)")
+	m = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
 	end := view(send(t, m, typ("G")...))
 	want(t, end, "preflight", "skipped (a: why)")
 	notWant(t, end, "--all")
