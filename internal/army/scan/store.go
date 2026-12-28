@@ -42,7 +42,8 @@ func Load(path string) (Cache, error) {
 
 // Save replaces one root in the cache file: under a lock, atomically, mode
 // 0600 (the paths of key files are nobody else's business). Cached paths
-// below the root are covered by it and dropped, other disks stay.
+// below the root and on the same mount are covered by it and dropped; the
+// walk never entered other mounts, so their results stay.
 func Save(path string, r RootResult) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
@@ -57,7 +58,7 @@ func Save(path string, r RootResult) error {
 	}
 	c, _ := Load(path) // an unreadable cache is only a cache: start over
 	for p, o := range c.Roots {
-		if !o.Mount && under(p, r.Path) {
+		if !o.Mount && o.On == r.On && under(p, r.Path) {
 			delete(c.Roots, p)
 		}
 	}

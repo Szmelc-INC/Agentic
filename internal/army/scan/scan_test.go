@@ -64,6 +64,9 @@ func tree(t *testing.T) string {
 	sparse(t, h+"/models/tiny.gguf", 100)
 	sparse(t, h+"/.cache/huggingface/hub/models--org--name/blobs/abc", 4<<20)
 	sparse(t, h+"/.cache/huggingface/hub/models--org--name/snapshots/1/model.safetensors", 1<<20)
+	write(t, h+"/.cache/huggingface/hub/.locks/models--org--name/x.lock", "", 0o644)
+	write(t, h+"/.cache/huggingface/token", secret, 0o600)
+	write(t, h+"/web/token", "x", 0o644)
 	write(t, d+"/ollama/models/blobs/sha256-1", "", 0o644)
 	write(t, d+"/ollama/models/manifests/registry.ollama.ai/library/qwen/7b", `{"layers":[{"size":1000},{"size":24}]}`, 0o644)
 	if err := os.Symlink(d, h+"/loop"); err != nil {
@@ -101,6 +104,7 @@ func TestScanFinds(t *testing.T) {
 		"model qwen:7b ollama/models/manifests/registry.ollama.ai/library/qwen/7b": func(i Item) bool { return i.Size == 1024 },
 		"key auth.json home/u/.codex/auth.json":                                    nil,
 		"key GROQ_API_KEY home/u/p/.env":                                           func(i Item) bool { return i.Note == "provider groq" },
+		"key token home/u/.cache/huggingface/token":                                nil,
 		"key PEM_SECRET home/u/p/.env":                                             nil,
 		"key AFTER_TOKEN home/u/p/.env":                                            nil,
 		"key ZSH_API_KEY home/u/.zshrc":                                            nil,
@@ -179,12 +183,20 @@ func TestScanCancelKeepsOldResults(t *testing.T) {
 
 func TestSaveCoversSubpaths(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "scan.json")
-	for _, r := range []RootResult{{Path: "/home/u/x"}, {Path: "/homework"}, {Path: "/home/disk", Mount: true}, {Path: "/home", Mount: true}} {
+	for _, r := range []RootResult{{Path: "/home/u/x", On: "/home"}, {Path: "/homework", On: "/"},
+		{Path: "/home/disk", On: "/home/disk", Mount: true}, {Path: "/srv/x", On: "/"}, {Path: "/", On: "/", Mount: true}} {
 		if err := Save(path, r); err != nil {
 			t.Fatal(err)
 		}
 	}
 	c, _ := Load(path)
+	if _, ok := c.Roots["/home/u/x"]; !ok || len(c.Roots) != 3 {
+		t.Errorf("a scan of / replaced results of other mounts, or kept its own: %v", c.Roots)
+	}
+	if err := Save(path, RootResult{Path: "/home", On: "/home", Mount: true}); err != nil {
+		t.Fatal(err)
+	}
+	c, _ = Load(path)
 	if _, ok := c.Roots["/home/u/x"]; ok || len(c.Roots) != 3 {
 		t.Errorf("roots: %v", c.Roots)
 	}
@@ -276,6 +288,11 @@ func TestMakePlan(t *testing.T) {
 	p, err = h.MakePlan([]string{filepath.Join(disk, "u"), filepath.Join(disk, "u", ".")}, Cache{Roots: map[string]RootResult{disk + "/u": {Seconds: 90}}})
 	if err != nil || len(p.Roots) != 1 || p.Roots[0].Mount || p.Roots[0].ETA != 90*time.Second || p.Roots[0].Basis != "last scan" {
 		t.Errorf("path plan %+v, %v", p, err)
+	}
+	write(t, mi, "30 26 0:50 / "+disk+" rw - btrfs /dev/sda1 rw\n31 26 0:51 / "+disk+"/u rw - tmpfs tmpfs rw\n", 0o644)
+	p, err = h.MakePlan([]string{filepath.Join(disk, "u", "p")}, Cache{})
+	if err != nil || p.Roots[0].FS != "" || p.Roots[0].Disk != "" || p.Roots[0].On != filepath.Join(disk, "u") {
+		t.Errorf("tmpfs path plan %+v, %v", p, err)
 	}
 	if _, err := h.MakePlan([]string{filepath.Join(disk, "u", ".zshrc")}, Cache{}); err == nil {
 		t.Error("a file is no root")

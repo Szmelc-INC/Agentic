@@ -103,15 +103,20 @@ func (w *walker) enter(dir string, sc scope) scope {
 			}
 		}
 	}
-	if repo, ok := strings.CutPrefix(base, "models--"); ok && !sc.inModel {
+	if repo, ok := strings.CutPrefix(base, "models--"); ok && !sc.inModel && (isDir(dir, "blobs") || isDir(dir, "snapshots")) { // hub/.locks has the same names
 		sc = scope{inModel: true, item: w.add(Item{Kind: KindModel, Name: strings.ReplaceAll(repo, "--", "/"), Path: dir, Note: "hugging face cache"})}
 	}
 	if base == "manifests" && sc.manifest == "" {
-		if fi, err := os.Lstat(filepath.Join(filepath.Dir(dir), "blobs")); err == nil && fi.IsDir() {
+		if isDir(filepath.Dir(dir), "blobs") {
 			sc.manifest = dir
 		}
 	}
 	return sc
+}
+
+func isDir(dir, name string) bool {
+	fi, err := os.Lstat(filepath.Join(dir, name))
+	return err == nil && fi.IsDir()
 }
 
 var (
@@ -244,12 +249,14 @@ func (w *walker) session(p, name string, sc scope) {
 	}
 }
 
-// credentialFile names files that hold logins. auth.json is a common name, so
-// it only counts inside a harness directory.
+// credentialFile names files that hold logins. auth.json and token are common
+// names, so they only count inside the directory of their tool.
 func credentialFile(p, name string) bool {
 	switch name {
 	case ".credentials.json", "oauth_creds.json", "auth-store.json", "mcp-auth.json":
 		return true
+	case "token", "stored_tokens":
+		return filepath.Base(filepath.Dir(p)) == "huggingface"
 	case "auth.json":
 		dir := filepath.Dir(p)
 		return marker(dir) != "" || filepath.Base(dir) == "opencode"

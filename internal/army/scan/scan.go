@@ -53,7 +53,8 @@ type Item struct {
 type RootResult struct {
 	Path     string         `json:"path"`
 	Mount    bool           `json:"mount"`
-	At       time.Time      `json:"at"` // when the walk ended
+	On       string         `json:"on,omitempty"` // the mount point that holds Path
+	At       time.Time      `json:"at"`           // when the walk ended
 	Seconds  float64        `json:"seconds"`
 	Entries  int64          `json:"entries"`
 	Denied   int64          `json:"denied,omitempty"`  // directories and files that could not be read
@@ -106,7 +107,7 @@ func run(ctx context.Context, plan Plan, p *Progress, prio string, done func(Roo
 		}
 		w.res.At = time.Now()
 		w.res.Seconds = w.res.At.Sub(start).Seconds()
-		w.res.Mount, w.res.Priority = r.Mount, prio
+		w.res.Mount, w.res.On, w.res.Priority = r.Mount, r.On, prio
 		if done != nil {
 			if err := done(w.res); err != nil {
 				return err

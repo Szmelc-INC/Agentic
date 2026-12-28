@@ -21,6 +21,7 @@ type Root struct {
 	FS     string        `json:"fs,omitempty"`
 	Disk   string        `json:"disk,omitempty"` // ssd, hdd or ""
 	Mount  bool          `json:"mount"`          // a mount point, not a given path
+	On     string        `json:"on,omitempty"`   // the mount point that holds Path
 	Used   int64         `json:"used_bytes,omitempty"`
 	ETA    time.Duration `json:"eta_ns"`   // 0 = unknown
 	Basis  string        `json:"eta_from"` // last scan, file count, used space
@@ -154,7 +155,7 @@ func (h Host) MakePlan(paths []string, c Cache) (Plan, error) {
 			}
 			ids[id] = true
 		}
-		p.known = append(p.known, Root{Path: m.point, Source: m.source, FS: m.fs, Mount: true, Disk: h.disk(m.source)})
+		p.known = append(p.known, Root{Path: m.point, Source: m.source, FS: m.fs, Mount: true, On: m.point, Disk: h.disk(m.source)})
 	}
 	if len(paths) == 0 {
 		p.Roots = slices.Clone(p.known)
@@ -197,15 +198,20 @@ func (p Plan) resolve(arg string) (Root, error) {
 	if !fi.IsDir() {
 		return Root{}, fmt.Errorf("%s: not a directory", abs)
 	}
-	best := Root{}
-	for _, k := range p.known {
-		if under(abs, k.Path) && len(k.Path) > len(best.Path) {
-			best = k
+	on := ""
+	for _, m := range p.mountPoints {
+		if under(abs, m) && len(m) > len(on) {
+			on = m
 		}
 	}
-	best.Mount = best.Path == abs
-	best.Path = abs
-	return best, nil
+	r := Root{} // a tmpfs or network path has no known disk
+	for _, k := range p.known {
+		if k.Path == on {
+			r = k
+		}
+	}
+	r.Path, r.On, r.Mount = abs, on, on == abs
+	return r, nil
 }
 
 func under(p, dir string) bool {
