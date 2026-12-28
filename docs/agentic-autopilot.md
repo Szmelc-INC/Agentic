@@ -308,6 +308,7 @@ at 1 and run nothing else on the GPU beside the lane.
   are, how to work) is copied into every run dir as `.lane/ONBOARD.md` (a dir git ignores, so it never lands in a diff) and the brief tells the agent to read it first (a file,
   not brief text: `wrapi agent` caps one message at 8000 chars); home paths become `~` for runs with helpers.
   A missing file means no onboarding (the run still starts); `"onboard": ""` turns it off.
+  `agentic autopilot local onboard` prints the effective brief (the path plus its text), or `no onboarding (PATH missing)` / `onboarding off`.
 - **Isolation** as on the WrAPI lane: a fresh dir under `out_dir`, or for a task with a `repo: PATH` line a fresh
   worktree on branch `local/<ID>-<attempt>` from `origin/main`; no `--net`; never a push, merge, tag or `done`.
 - **Private tasks** may run here (`private: true`, the default): the run gets `--depth 0` (no `@delegate` helpers),

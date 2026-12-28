@@ -83,6 +83,51 @@ func TestAutopilotCommands(t *testing.T) {
 	}
 }
 
+func TestAutopilotLocalOnboard(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_STATE_HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("AGENTIC_AUTOPILOT_CONFIG", filepath.Join(dir, "none.json"))
+	t.Setenv("PATH", os.Getenv("PATH"))
+
+	// Case 1: onboarding file exists → prints path + text.
+	obPath := filepath.Join(dir, "agentic", "local", "ONBOARD.md")
+	if err := os.MkdirAll(filepath.Dir(obPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(obPath, []byte("  # My Onboard\nBe kind.\n  \n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := run(t, "autopilot", "local", "onboard")
+	if !strings.Contains(out, obPath) || !strings.Contains(out, "# My Onboard\nBe kind.") {
+		t.Fatalf("onboard with file: %q", out)
+	}
+
+	// Case 2: onboarding file missing → "no onboarding (PATH missing)".
+	if err := os.Remove(obPath); err != nil {
+		t.Fatal(err)
+	}
+	out = run(t, "autopilot", "local", "onboard")
+	if !strings.Contains(out, "no onboarding") || !strings.Contains(out, obPath) {
+		t.Fatalf("onboard missing file: %q", out)
+	}
+
+	// Case 3: onboard path empty → "onboarding off".
+	cfg := filepath.Join(dir, "autopilot.json")
+	if err := os.MkdirAll(filepath.Dir(cfg), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg, []byte(`{"local_lane": {"onboard": ""}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AGENTIC_AUTOPILOT_CONFIG", cfg)
+	out = run(t, "autopilot", "local", "onboard")
+	if !strings.Contains(out, "onboarding off") {
+		t.Fatalf("onboard off: %q", out)
+	}
+}
+
 func TestMountedCommands(t *testing.T) {
 	var b bytes.Buffer
 	if c := ExitCode(centrala.ErrRefused, &b); c != 3 {
