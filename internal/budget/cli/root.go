@@ -203,7 +203,7 @@ func NewRoot() *cobra.Command {
 		return source.Names, cobra.ShellCompDirectiveNoFileComp
 	})
 
-	root.AddCommand(nowCmd(e), historyCmd(e), watchCmd(e), ecoCmd(e), planCmd(e), routeCmd(e), eventsCmd(e), promoCmd(e), tuiCmd(e), pruneCmd(e), configCmd(e))
+	root.AddCommand(nowCmd(e), historyCmd(e), watchCmd(e), ecoCmd(e), planCmd(e), shadowCmd(e), routeCmd(e), eventsCmd(e), promoCmd(e), tuiCmd(e), pruneCmd(e), configCmd(e))
 	ui.StyleHelp(root)
 	return root
 }

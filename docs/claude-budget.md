@@ -7,6 +7,7 @@ many agents at which effort to run right now.
 ```
 claude-budget now           # 5h/7d %, reset countdowns, burn rates, projection, pace
 claude-budget plan          # MAX|HIGH|NORMAL|SLOW|LEAN|PAUSE, agent cap, effort shift
+claude-budget shadow        # learned 5h cap against the constant one (log of plan's shadow mode)
 claude-budget route [JOB]   # who does a job now: Claude, a szr route, WRAPI, or wait
 claude-budget history -d 3  # aligned table + 7d sparkline (snapshots)
 claude-budget events        # free resets and limit changes (promos) found in the history
@@ -151,6 +152,31 @@ BP_SPAWN5 BP_PAUSE5 BP_STOP7`; `BP_CACHE_S` for the probe cache) > config key
 | `b5` | 0.0043 | 5h burn per agent per minute (3 agents measured at about 1.3%/min) |
 | `check_min` | 15 | minutes between agent checkpoints |
 | `spawn5` / `pause5` / `stop7` | 0.80 / 0.89 / 0.90 | cutoffs above |
+
+### Shadow mode: a learned cap
+
+`b5` is a constant, but the real burn per agent changes with the model, the task
+and promotions. Every live `plan` therefore also runs a cap that learns it. The
+learned cap **changes nothing yet**: `agents` still comes from `b5`, and `--json`
+only gains `shadow` (`n5_const`, `n5`, `agents_const`, `agents`).
+
+About every 15 minutes a check compares the real burn with both forecasts:
+
+- belief: gamma-Poisson about the 5h burn per agent-minute; it starts at `b5`
+  (worth 60 agent-minutes) and old evidence fades by 0.8 per check;
+- cap: the largest pool whose 95% bound stays under `pause5`;
+- calibration: a burn above the bound widens it, one below narrows it a little;
+- probe: a fresh 5h window always gets one agent, or an idle pool never learns.
+
+Agent-minutes come from the Claude Code transcripts (subagents included): 5-minute
+bins in which an agent got an answer from a `claude-*` model. Only times are used. A
+new window, a free reset, a full window and a gap over 30 minutes teach nothing.
+
+`claude-budget shadow` adds the log up; `--replay` runs the same steps over the
+recorded usage readings instead. The bound should be exceeded in about 5% of the
+active checks. State and log: `shadow.json` and `shadow.jsonl` in
+`~/.local/share/claude-budget`. The method and its simulation:
+[forecasting.md](https://github.com/Szmelc-INC/Research/blob/main/Cybernetics/notes/forecasting.md).
 
 ## route
 

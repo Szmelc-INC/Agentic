@@ -101,6 +101,12 @@ func EventsPath() string { return filepath.Join(DataDir(), "events.jsonl") }
 // RegimePath is the measured 5h:7d ratio, published for the autopilot.
 func RegimePath() string { return filepath.Join(DataDir(), "regime.json") }
 
+// ShadowStatePath is the learned burn of the plan's shadow mode.
+func ShadowStatePath() string { return filepath.Join(DataDir(), "shadow.json") }
+
+// ShadowLogPath has one line per check of the shadow mode.
+func ShadowLogPath() string { return filepath.Join(DataDir(), "shadow.jsonl") }
+
 // PromoPath holds the current usage promotion and the pages already scanned.
 func PromoPath() string { return filepath.Join(DataDir(), "promo.json") }
 

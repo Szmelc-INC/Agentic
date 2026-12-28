@@ -93,15 +93,31 @@ type Result struct {
 
 var shifts = map[string]int{"MAX": 1, "HIGH": 0, "NORMAL": 0, "SLOW": -1, "LEAN": -1, "PAUSE": -1}
 
+// horizon is how many minutes ahead the 5h cap looks: until the next
+// checkpoint or the 5h reset, at least one.
+func (c Consts) horizon(minTo5h float64) float64 { return math.Max(1, math.Min(c.Check, minTo5h)) }
+
+// N5 is the 5h cap from the constant burn B5.
+func (c Consts) N5(u5, minTo5h float64) int {
+	return max(0, int(math.Floor((c.Pause5-u5)/(c.B5*c.horizon(minTo5h)))))
+}
+
+// MinTo5h is the time from now to the 5h reset of r, in minutes (>= 0).
+func MinTo5h(r calc.Reading, now time.Time) float64 { return math.Max(r.R5.Sub(now).Minutes(), 0) }
+
 // Plan computes the plan for reading r at now.
 func Plan(r calc.Reading, now time.Time, c Consts) Result {
+	return WithN5(r, now, c, c.N5(r.U5, MinTo5h(r, now)))
+}
+
+// WithN5 is Plan with the 5h cap given by the caller.
+func WithN5(r calc.Reading, now time.Time, c Consts, n5 int) Result {
 	u5, u7 := r.U5, r.U7
 	t7 := math.Max(r.R7.Sub(now).Hours(), 0.1)
-	t5 := math.Max(r.R5.Sub(now).Minutes(), 0)
+	t5 := MinTo5h(r, now)
 	p := (1 - u7) / (c.Ratio * t7 / 5)
 	i := p / c.Duty
 	n7 := max(1, min(c.NMax, int(math.Ceil(i*float64(c.NMax)))))
-	n5 := max(0, int(math.Floor((c.Pause5-u5)/(c.B5*math.Max(1, math.Min(c.Check, t5))))))
 	n := min(n7, n5)
 	tier := "SLOW"
 	switch {

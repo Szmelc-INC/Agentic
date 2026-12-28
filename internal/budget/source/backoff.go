@@ -108,10 +108,19 @@ func (o *OAuthSource) recent(ttl time.Duration, now time.Time) (calc.Reading, bo
 // lock serializes requests between processes; call the result to release.
 // Without a lock the reading still works.
 func (o *OAuthSource) lock() func() {
-	if o.Cache == "" || os.MkdirAll(filepath.Dir(o.Cache), 0o755) != nil {
+	if o.Cache == "" {
 		return func() {}
 	}
-	f, err := os.OpenFile(o.Cache+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	return Lock(o.Cache + ".lock")
+}
+
+// Lock waits for the exclusive lock file path and returns its release. Without
+// a usable file it does not lock.
+func Lock(path string) func() {
+	if os.MkdirAll(filepath.Dir(path), 0o755) != nil {
+		return func() {}
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return func() {}
 	}
