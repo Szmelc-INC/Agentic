@@ -128,7 +128,7 @@ Two workers in a row that fail within 5 minutes stop the autopilot and send a no
 | `score ID V I C R [why]` | used by the ranker |
 | `escalate ID EFFORT [why]` | used by a worker: the next run of this task uses another effort |
 | `wait ID UNIT` | used by a worker: park the task until a long job (a systemd unit) has ended |
-| `wrapi [status]`, `wrapi ratings`, `wrapi errors [-n N] [--driver D]` | the WrAPI lane: runs, queue, driver ratings, error journal |
+| `wrapi [status]`, `wrapi ratings`, `wrapi errors [-n N] [--driver D]`, `wrapi calibrate [--apply] [--reset]` | the WrAPI lane: runs, queue, driver ratings, error journal, [calibration](#calibration) |
 | `wrapi rate DRIVER METRIC SCORE [why]` | used by a verifying worker: rate a driver (−10..10) |
 | `wrapi clean ID`, `wrapi stop\|start`, `wrapi max [N]` | remove a reviewed task's lane dirs; pause/resume the lane; lane cap |
 | `local [status]`, `local sync`, `local clean ID`, `local stop\|start`, `local max [N]` | the local lane: gate, runs, queue; follow the gate now; dirs; spawning; cap |
@@ -174,6 +174,7 @@ WrAPI agents are less trusted than Claude, so the lane isolates them and never l
 
 - **Fresh dir per run**: `<out_dir>/<ID>/<attempt>-<epoch>/`, new and empty. A task whose body has a `repo: PATH` line
   gets a new worktree `<worktree_dir>/<ID>-<attempt>` on branch `wrapi/<ID>-<attempt>` from `origin/main` instead.
+  A run moved to another driver keeps its id and dir.
 - `wrapi agent start --json --steps 0 --timeout 1h --patience 10m --driver D -C DIR -` with the brief on stdin (a `--`
   in the argv would make `wrapi agent` run in the foreground with the flags as task text): never `--net`, `--ro`
   or `--runner`, so the run stays in WrAPI's bubblewrap sandbox (only DIR writable, no network, no home, `.git`
@@ -199,7 +200,7 @@ are claimed (`status=doing assignee=wrapi`) and started up to the cap.
 |---|---|
 | `done` | log `wrapi RUN done on D: <text> — out: DIR` (or worktree + branch), then `status=todo assignee=`, lane tags removed, `verify` + `via-wrapi-done` added (+ `verify-diff` for a worktree). Auto-rating: reliability +6, speed `10 − 20·min(1, min/60)` |
 | `running`, but the last line of its log is a wait (`waiting 1m4s: …`: its driver refuses or is down) | `wrapi agent stop RUN`, then as `failed` in the same tick (an attempt, never a fast failure). Only for concrete drivers: `pool` runs fail over inside WrAPI |
-| `failed`, `stopped`, `interrupted`, gone from `ps` | errors +1, reliability −6; attempt < `attempts` → start again at once, in the same tick, on the next free driver (see the pick above); none free → back to the queue. The last attempt failed → `status=todo assignee=`, lane tags removed, log `lane: wrapi failed N× → claude` |
+| `failed`, `stopped`, `interrupted`, gone from `ps` | errors +1, reliability −6; attempt < `attempts` → at once, in the same tick, on the next free driver (see the pick above): `wrapi agent resume --bg --driver D RUN` keeps the progress; a run gone from `ps` or one that can't be resumed starts afresh; none free → back to the queue. The last attempt failed → `status=todo assignee=`, lane tags removed, log `lane: wrapi failed N× → claude` |
 | ended within 2 min, or `start` failed | a fast failure: not counted as an attempt; 3 in a row stop the lane (`wrapi/stopped`) with a notification, `autopilot wrapi start` resumes it |
 
 A `verify` task is an ordinary Claude task. Without `verify-diff` it runs as ECO at low effort: a quick plausibility
@@ -222,6 +223,50 @@ lists are skipped by the lane and refused by `wrapi rate`. **Error journal** (`w
 `error|timeout|timed out|refused|failed|not submitted|rate.?limit|captcha`, with the log lines before and after it up to
 the neighbouring errors (40 at most each), for calibration. `ts` is the time of the error itself (from `wrapi agent log
 --json`; without it, the stamp of the step), `command` the action that failed.
+
+### Calibration
+
+Each lane tick ([calibrate.go](../internal/autopilot/calibrate.go), T-0234) reads the journal entries after its cursor
+(`wrapi/calib.pos`; read again from the start when the file shrinks) and the ended runs of `wrapi/runtimes.tsv`
+(time, driver, status, seconds, seconds waited for an unreachable `wrapi serve`). Journal lines are first sorted into
+classes; only two of them steer anything:
+
+| Class | Matches | Effect |
+|---|---|---|
+| `site` | not submitted, `moving to another site: X`, rate limit, 429, captcha, logged out | the site's penalty +1, decayed from the error's own `ts` (half-life 6 h); `pickDriver` subtracts `min(10, 2×penalty)` from its key. A run that did not fail also books one error (at most one per run: `counts.tsv` is errors per request) in `counts.tsv` (→ ρ of the ratings); a failed run is booked once by the lane already |
+| `infra` | the local `wrapi serve` (`127.0.0.1`, `localhost`, `[::1]`) | never a site's fault: a run waiting for it is not stopped as a stall (`--patience` covers it). ≥ 3 in an hour: alarm (log + notification, at most hourly) |
+| `run` | the time is up, interrupted, vanished | report only |
+| `tool` | `FAILED: exit code N`, missing files | the agent's own commands: report only, nothing about the driver |
+| `noise` | a stamped action line (`run … timeout 100 …`) | ignored |
+
+Two knobs set `--timeout` and `--patience` of new runs (`wrapi/timeout`, `wrapi/patience`; missing = config;
+`--reset` drops them). Their loop card ([feedback loops](agentic-loops.md)):
+
+| Field | Timeout | Patience |
+|---|---|---|
+| Setpoint / metric | 1.5 × p90 of done run times | 1.5 × p90 of the serve wait per run |
+| Guard | ≥ 20 % of the runs hit the timeout (WrAPI: `stopped`, "the time is up"; `timeout` in `runtimes.tsv`) → target ×1.5 | a run that failed after waiting ≥ 90 % of the patience → target ×1.5 |
+| Sensor | `runtimes.tsv`, the newest 50 runs that ended after the last change | same |
+| Actuator | 30m … 2h, whole minutes | config value … 30m (never below the config) |
+| Error | ln(target / value) | same |
+| Gain | 0.5, band ±ln 1.15 (≈ ±15 %) | same |
+| Cadence | a step only after 5 runs ended since the last change (D = 0) | same |
+| Stop / alarm | continuous: 3 reversals in a row or a knob at its bound → `ALARM` record, log line and one notification; the value holds. A flapping knob stays held until `wrapi calibrate --reset` (the only way out); `loops-off` freezes; undo `--reset` | same |
+
+Every step that measured something is one record in `loops.jsonl` (`L1-wrapi-timeout`, `L1-wrapi-patience`; a held
+knob with an unchanged reading is not repeated). `autopilot wrapi calibrate` reports the patterns of the whole journal:
+classes, site errors per site, hour of day, step of the error, the most common tool failures, the knobs and penalties.
+
+**Findings on the first journal (108 entries, 2026-12-26 17:37–23:46, all runs on `pool`)**: tool 97, infra 4,
+site 3, noise 3, other 1. The journal does not yet say anything about timeouts: none of the 14 lane runs failed, and
+`runs.tsv` had no end times (hence `runtimes.tsv`). The `exit code 124` lines are the agent's own `timeout 100 …`,
+not a run timeout. Site errors: mercury 2, ecosia 1 (prompt not submitted, moved on inside the pool), the rest of
+the pool runs name no site. One `wrapi serve` outage (23:34–23:38, `127.0.0.1:8787` refused, waits 30 s–1 min) hit
+two runs at once: an infra event, not a driver's fault. 90 % of the journal are tool failures of the agent itself
+(`exit code N` 62, `statat RESULTS.md FROM-N-N` 16, input over the part limit 4, empty grep pattern 4): WrAPI agent
+tool UX, not calibration. Hours and steps (5 … 226, median 123) are too few to model: one evening of data, and the
+stamps of tool failures are the stamp of their step. From now on runs are on concrete drivers, so every site error is
+attributable and the knobs start moving after 5 ended runs.
 
 This replaces the bash tracer `wrapi-army` (branch `army-orchestrator`, `army/SPEC.md`); the semantics are SPEC's, the
 lane tags and the review role are newer decisions.
@@ -369,7 +414,8 @@ off; `--force` skips the guard).
 GLM = `zai`, Gemini = `google`, `wrapi`, `ollama_cloud`, … Each lane has its own `name` (lowercase
 slug), `provider` (its meter row, required), tags (default `autopilot-<name>`), assignee (default
 `router-<name>`), guard and state files (`router/<name>.stopped`, `router/<name>.last`). `model`
-defaults to the provider name (the router's pinned alias); every other empty field inherits
+defaults to the provider name (the router's pinned alias), for `wrapi` to `wrapi/pool` (the router knows no model
+`wrapi` and answers it from another provider, even with the fallback off); every other empty field inherits
 `router_lane`'s (`url`, `timeout`, `out_dir`, `max`, `max_tokens`, `hold`, `kill`). A tag routes to
 one lane only (the config check refuses a shared tag). The router holds and rotates the keys (per
 429); no lane ever sees one. Requests are pinned (`X-Freellm-Fallback: off`, `X-Freellm-Forever: on`): an
@@ -379,9 +425,15 @@ another provider fails the run. Lanes run in config order after `router_lane`, e
 ```json
 "provider_lanes": [
   {"name": "glm", "provider": "zai", "model": "zai/glm-4.7-flash", "enabled": true, "max_daily": 100},
-  {"name": "gemini", "provider": "google", "enabled": true, "max_daily": 100}
+  {"name": "gemini", "provider": "google", "enabled": true, "max_daily": 100},
+  {"name": "wrapi", "provider": "wrapi", "enabled": true, "max_daily": 50, "timeout": "3m"},
+  {"name": "ollama-cloud", "provider": "ollama_cloud", "enabled": false, "model": "ollama_cloud/nemotron-3-super"}
 ]
 ```
+
+`wrapi` holds while a run of the WrAPI agent lane is active (never two runs on one site driver). `ollama_cloud` needs a
+paid plan: without one every model tried answers HTTP 402 (2026-12-28), while the router's meter still says `ok`, so the
+guard does not catch it. Keep it off until there is one.
 
 GLM: name the model. `glm-4.7-flash` is free on the regular Z.ai API (often overloaded: 429 code 1305, short
 waits); GLM-5.x needs a balance (429 code 1113). Do not point the router at the Coding Plan endpoint
@@ -390,6 +442,34 @@ repeated violations can get the account banned.
 
 `agentic autopilot router lanes` lists every lane with its verdict; `--lane NAME` picks one for
 `usage`, `run`, `stop` and `start` (`agentic autopilot router --lane glm run T-0042`).
+
+### ZCode lane (kind `zcode`)
+
+A provider lane with `"kind": "zcode"` is an agent run and not a chat completion: one turn of the ZCode CLI (GLM coding
+plan) in a fresh worktree of the task's `repo: PATH` line, ending in a **draft PR**. Tags, stop/start, `router --lane
+NAME`, the task's way back to Claude (`verify`, `verify-diff`, `via-router-done`) and "failed = off the lane at once" are
+those of the other lanes. **Off by default, and never run live yet** (see Known gaps).
+
+```json
+{"name": "zcode", "kind": "zcode", "enabled": false, "max_daily": 10, "auth_cmd": []}
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `auth_cmd` | empty | command (argv) that prints the model key; empty = the lane holds. The lane never mints or looks up a key itself |
+| `model` | `account:zai-individual-coding-plan/GLM-5.3` | must be of that account: the meter sees no other |
+| `cmd` | `zcode` | the wrapper; must know `--wrapper-info` |
+| `timeout` | `45m` | the whole turn |
+
+- **Guard:** the credit estimate of `agentic army`'s `zai` provider (5h and 7d windows from ZCode's local log) against
+  `hold`; unknown usage holds. No kill: a plan window resets by itself. `max_daily` counts the lane's own runs.
+- **Sandbox (bubblewrap, required):** only the worktree and ZCode's request log are writable, `.git` is read-only, home is
+  empty, the environment is cleared. The model has file tools only: no shell, web or helpers. The network stays open
+  (the CLI needs it). The key is passed over the protocol, not the environment.
+- **PR:** the engine commits (no hooks), pushes `<name>/<ID>-<epoch>` and opens the draft with `gh`. Refused: an empty
+  diff, anything under `.github/`, a nested `.git`. It never merges, and nothing was built or tested: the verifier does that.
+- **Unit:** `szmelc-autopilot-router-<name>`, so a long run does not delay the chat lanes. A task still claimed when the
+  next pass gets the lock is what a dead run left; it goes off the lane. Worktrees are kept in `<out_dir>/../wt`.
 
 ## Tests
 
@@ -407,6 +487,8 @@ AUTOPILOT_LEGACY=/path/to/prototype AUTOPILOT_LEGACY_CONFIG=~/.config/agentic/au
 - Only Claude Code workers (through `centrala`), WrAPI agents and the local lane (`wrapi agent` on a local driver), and only systemd.
 - Local runs pause/resume on the gate at a step boundary of WrAPI's agent; a reply in flight is cut (the model is
   stopped), and the resumed run starts a new chat with a hand-over.
+- The ZCode lane has never finished a live run. Headless, the app-server refuses the account model at `session/create`
+  ([agentic-zcode.md](agentic-zcode.md), Known gaps), so an `auth_cmd` alone is not enough.
 - The TUI tab does not show the WrAPI lane yet (`autopilot status` and `autopilot wrapi` do).
 - A lane run cannot reach the network for commands; research rests on what the web AI itself looks up.
 - The budget is one Claude subscription; limits of other providers ([army](agentic-army.md)) are not used yet.

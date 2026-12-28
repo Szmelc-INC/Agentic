@@ -14,9 +14,12 @@ import (
 	"github.com/Szmelc-INC/Agentic/internal/session"
 )
 
-// sessionsScreen: session table; enter opens the board of the selected one.
+// sessionsScreen: every agent's sessions (sessions_agents.go); `b` flips to
+// the project's .sessions/ boards, where enter opens the board of one.
 type sessionsScreen struct {
 	env    Env
+	boards bool // false = agent sessions
+	ag     agentsView
 	filter string
 	cursor int // index into the filtered list
 	height int // body height of the last View (page size)
@@ -33,14 +36,17 @@ func (s *sessionsScreen) Configure(e Env) { s.env = e }
 func (s *sessionsScreen) Title() string   { return "Sessions" }
 func (s *sessionsScreen) SetFilter(f string) {
 	s.filter = f
-	s.cursor = 0
+	s.cursor, s.ag.cursor = 0, 0
 }
 
 func (s *sessionsScreen) Keys() []Key {
+	if !s.boards {
+		return s.agentsKeys()
+	}
 	if s.boardID != "" {
 		return []Key{{"esc", "back"}, {"↑/↓ pgup/pgdn", "scroll"}}
 	}
-	return []Key{{"enter", "open board"}, {"↑/↓ j/k", "select"}}
+	return []Key{{"enter", "open board"}, {"b", "agent sessions"}, {"↑/↓ j/k", "select"}}
 }
 
 func (s *sessionsScreen) visible(r *state.Report) []session.Session {
@@ -54,6 +60,21 @@ func (s *sessionsScreen) visible(r *state.Report) []session.Session {
 }
 
 func (s *sessionsScreen) Update(msg tea.Msg, r *state.Report) (Screen, tea.Cmd) {
+	switch m := msg.(type) {
+	case agentsMsg, agentsRanMsg:
+		return s.agentsUpdate(msg)
+	case tea.KeyMsg:
+		if m.String() == "b" && s.boardID == "" {
+			s.boards = !s.boards
+			if !s.boards {
+				return s, s.SetActive(true)
+			}
+			return s, nil
+		}
+		if !s.boards {
+			return s.agentsUpdate(msg)
+		}
+	}
 	switch msg := msg.(type) {
 	case ReportMsg:
 		if n := len(s.visible(r)); s.cursor >= n {
@@ -108,6 +129,9 @@ func (s *sessionsScreen) View(r *state.Report, w, h int) string {
 	st := s.env.St
 	if r.At.IsZero() {
 		return st.Dim.Render("loading…")
+	}
+	if !s.boards {
+		return s.agentsView(w, h)
 	}
 	if s.boardID != "" {
 		for _, ss := range r.Sessions {

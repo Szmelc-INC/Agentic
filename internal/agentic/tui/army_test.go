@@ -19,8 +19,11 @@ func TestMain(m *testing.M) {
 	os.Setenv("XDG_DATA_HOME", dir)
 	os.Setenv("XDG_STATE_HOME", dir) // no autopilot of the developer's machine
 	os.Setenv("AGENTIC_AUTOPILOT_CONFIG", dir+"/none.json")
-	os.Setenv("HOME", dir)       // the Profiles tab reads harness config under HOME
-	os.Setenv("PATH", dir)       // ... and detects harnesses by binary
+	os.Setenv("HOME", dir) // the Profiles tab reads harness config under HOME
+	os.Setenv("PATH", dir) // ... and detects harnesses by binary
+	for _, k := range []string{"XDG_CONFIG_HOME", "ARMY_LEDGER", "ARMY_ROSTER"} {
+		os.Unsetenv(k) // the ARMY tab reads the army config, roster and quota ledger
+	}
 	os.Unsetenv("CENTRALA_ROOT") // the Centrala tab must see the empty temp HOME, not a live workspace root
 	code := m.Run()
 	os.RemoveAll(dir)

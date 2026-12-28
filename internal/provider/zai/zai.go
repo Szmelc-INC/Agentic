@@ -6,9 +6,7 @@
 package zai
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -19,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Szmelc-INC/Agentic/internal/provider"
+	"github.com/Szmelc-INC/Agentic/internal/sqliteq"
 )
 
 // Name is the registry name.
@@ -27,8 +26,8 @@ const Name = "zai"
 // PlanVar selects the plan tier (lite, pro, max); the default is lite, the smallest.
 const PlanVar = "ZAI_PLAN"
 
-// account is the provider id of the coding plan in ZCode's log.
-const account = "account:zai-individual-coding-plan"
+// Account is the provider id of the coding plan in ZCode's log.
+const Account = "account:zai-individual-coding-plan"
 
 const (
 	fiveHours = 5 * time.Hour
@@ -165,26 +164,8 @@ func readLog(ctx context.Context, db string, since time.Time) ([]row, error) {
 	q := fmt.Sprintf(`select started_at at, model_id model, status, input_tokens input, output_tokens output,
  cache_read_input_tokens cached, substr(coalesce(error_message,''),1,200) error
  from model_usage where provider_id='%s' and (started_at>=%d or error_message like '[1310]%%')
- order by started_at`, account, since.UnixMilli())
-	cmd := exec.CommandContext(ctx, "sqlite3", "-init", os.DevNull, "-batch", "-readonly", "-json",
-		"-cmd", ".timeout 2000", db, q)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return nil, fmt.Errorf("sqlite3: %w: %.200s", err, msg)
-		}
-		return nil, fmt.Errorf("sqlite3: %w", err)
-	}
-	if len(bytes.TrimSpace(out)) == 0 { // -json prints nothing for no rows
-		return nil, nil
-	}
-	var rows []row
-	if err := json.Unmarshal(out, &rows); err != nil {
-		return nil, fmt.Errorf("sqlite3 output: %w", err)
-	}
-	return rows, nil
+ order by started_at`, Account, since.UnixMilli())
+	return sqliteq.Rows[row](ctx, db, q)
 }
 
 // credits is the published formula; requests outside peak hours cost half.

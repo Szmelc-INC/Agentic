@@ -13,31 +13,59 @@ import (
 
 func init() { RegisterScreen(50, func() Screen { return &armyScreen{store: army.Store{}} }) }
 
-// armyScreen is the ARMY tab: every provider's windows and state, the work
+// armyScreen is the ARMY tab. Its first view, providers, shows every provider's windows and state, the work
 // queue derived from the session boards, and the newest ledger error.
 // Each fresh Report is merged into the ledger, like `agentic army status`.
+// The other views (army_workers.go) are those of `army tui`.
 type armyScreen struct {
 	env     Env
 	store   army.Store
 	filter  string
 	lastErr army.LastError
 	ledgErr string
+	workers armyWorkers // the roster, quota and events views
 }
 
 func (a *armyScreen) Configure(e Env)    { a.env = e }
-func (a *armyScreen) SetFilter(f string) { a.filter = f }
+func (a *armyScreen) SetFilter(f string) { a.filter, a.workers.sel, a.workers.scroll = f, 0, 0 }
 func (a *armyScreen) Title() string      { return "ARMY" }
 func (a *armyScreen) Keys() []Key {
-	return []Key{{"r", "re-probe all providers"}, {"/", "filter providers"}}
+	ks := []Key{{"←/→", "view"}}
+	switch a.workers.view {
+	case avRoster:
+		ks = append(ks, Key{"↑/↓", "worker"}, Key{"J/K", "scroll card"})
+	case avQuota:
+		ks = append(ks, Key{"↑/↓", "scroll"}, Key{"a", "all limits"})
+	case avEvents:
+		ks = append(ks, Key{"↑/↓", "scroll"})
+	default:
+		return append(ks, Key{"r", "re-probe all providers"}, Key{"/", "filter providers"})
+	}
+	return ks
 }
+
+// SetActive: showing the tab reloads the open workers view.
+func (a *armyScreen) SetActive(on bool) tea.Cmd {
+	a.workers.active = on
+	return a.workers.load()
+}
+
 func (a *armyScreen) Update(msg tea.Msg, r *state.Report) (Screen, tea.Cmd) {
-	if _, ok := msg.(ReportMsg); ok && r != nil && len(r.Providers) > 0 {
-		l, err := a.store.Update(r.Providers)
-		a.ledgErr = ""
-		if err != nil {
-			a.ledgErr = "ledger: " + err.Error()
+	switch msg := msg.(type) {
+	case ReportMsg:
+		if r != nil && len(r.Providers) > 0 {
+			l, err := a.store.Update(r.Providers)
+			a.ledgErr = ""
+			if err != nil {
+				a.ledgErr = "ledger: " + err.Error()
+			}
+			a.lastErr = l.LastError()
 		}
-		a.lastErr = l.LastError()
+		return a, a.workers.load()
+	case armyLoadMsg:
+		a.workers.loaded(msg)
+	case tea.KeyMsg:
+		return a, a.workers.key(msg.String())
 	}
 	return a, nil
 }
@@ -45,7 +73,10 @@ func (a *armyScreen) Update(msg tea.Msg, r *state.Report) (Screen, tea.Cmd) {
 func (a *armyScreen) View(r *state.Report, w, h int) string {
 	s := a.env.St
 	var b strings.Builder
-	b.WriteString(s.Header.Render("ARMY") + "\n\n")
+	b.WriteString(a.workers.strip(s) + "\n\n")
+	if a.workers.view != avProviders {
+		return clip(b.String()+a.workers.render(s, a.filter, w, max(1, h-2)), w, h)
+	}
 	if r == nil {
 		return b.String() + s.Dim.Render("loading…")
 	}

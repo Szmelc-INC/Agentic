@@ -28,7 +28,7 @@ package autopilot
 // with its own tags (default autopilot-<name>), meter row, guard, assignee
 // (default router-<name>) and state files <state_dir>/router/<name>.{stopped,last}. Empty
 // fields inherit router_lane's (url, timeout, out_dir, hold, kill, …), so a
-// lane is usually {name, provider, enabled}. The router holds and rotates
+// lane is usually {name, provider, enabled}. Kind "zcode" lanes: zcodelane.go. The router holds and rotates
 // the keys (per 429); the lane never sees one.
 
 import (
@@ -45,6 +45,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/Szmelc-INC/Agentic/internal/zcode"
 )
 
 // TagRouterDone marks a task the router lane did (the daily review spot-checks these).
@@ -72,6 +74,11 @@ type Router struct {
 	Kill      float64  `json:"kill"`       // used fraction: the lane stops itself
 	Assignee  string   `json:"assignee"`
 	OutDir    string   `json:"out_dir"` // <out_dir>/<ID>/<epoch>.md
+
+	// kind "zcode" only (zcodelane.go)
+	Kind    string   `json:"kind"`     // "" = one chat completion on the router; "zcode" = an agent run that ends in a draft PR
+	Cmd     string   `json:"cmd"`      // the zcode wrapper
+	AuthCmd []string `json:"auth_cmd"` // prints the model key; empty = no auth, the lane holds
 }
 
 // ID is the lane's name in messages and state: "router" or "router-<name>".
@@ -98,10 +105,19 @@ func (r Router) key(f string) string {
 	return "router/" + r.Name + "." + f
 }
 
+// defaultModels are providers whose bare name is no model of the router: it
+// answers "wrapi" from another provider even with the fallback off (2026-12-28).
+var defaultModels = map[string]string{"wrapi": "wrapi/pool"}
+
 // inherit fills a provider lane's empty fields from router_lane (base).
 func (r Router) inherit(base Router) Router {
+	if r.Kind == KindZcode {
+		r.Provider, r.Model = cmp.Or(r.Provider, "zai"), cmp.Or(r.Model, zcode.DefaultModel)
+		r.Timeout, r.Cmd = cmp.Or(r.Timeout, "45m"), cmp.Or(r.Cmd, zcode.DefaultBin)
+	}
 	r.URL, r.Timeout, r.OutDir = cmp.Or(r.URL, base.URL), cmp.Or(r.Timeout, base.Timeout), cmp.Or(r.OutDir, base.OutDir)
-	r.Model, r.Assignee = cmp.Or(r.Model, r.Provider), cmp.Or(r.Assignee, "router-"+r.Name)
+	r.Assignee = cmp.Or(r.Assignee, "router-"+r.Name)
+	r.Model = cmp.Or(r.Model, defaultModels[r.Provider], r.Provider)
 	r.Max, r.MaxTokens = cmp.Or(r.Max, base.Max), cmp.Or(r.MaxTokens, base.MaxTokens)
 	r.Hold, r.Kill = cmp.Or(r.Hold, base.Hold), cmp.Or(r.Kill, base.Kill)
 	if len(r.Tags) == 0 && r.Name != "" {
@@ -149,6 +165,9 @@ func (c Config) checkProviders() error {
 			return fmt.Errorf("autopilot config: provider_lanes name %q twice", r.Name)
 		case r.Provider == "":
 			return fmt.Errorf("autopilot config: provider_lanes %s: provider must be set (the meter row)", r.Name)
+		}
+		if err := r.checkKind(); err != nil {
+			return err
 		}
 		seen[r.Name] = true
 		for _, g := range r.Tags {
@@ -349,8 +368,16 @@ func (e *Engine) RouterGuard(ctx context.Context, r Router) (string, string) {
 	if e.St.Has(r.key("stopped")) { // the Claude budget hold does not apply: the lane is outside it
 		return "hold", r.ID() + " lane stopped"
 	}
-	u, err := e.api(r).Usage(ctx)
+	u, err := e.RouterMeter(ctx, r)
 	return e.routerVerdict(r, u, err)
+}
+
+// RouterMeter is one usage reading for lane r.
+func (e *Engine) RouterMeter(ctx context.Context, r Router) (RouterUsage, error) {
+	if r.Kind == KindZcode {
+		return e.zcodeUsage(ctx, r)
+	}
+	return e.api(r).Usage(ctx)
 }
 
 // routerVerdict judges one meter reading of lane r.
@@ -358,13 +385,16 @@ func (e *Engine) routerVerdict(r Router, u RouterUsage, err error) (string, stri
 	if err != nil {
 		return "hold", "meter: " + err.Error()
 	}
+	if r.Provider == "wrapi" && slices.ContainsFunc(e.laneRuns(), func(l laneRun) bool { return l.Status == "active" }) {
+		return "hold", "the wrapi lane runs (never two runs on one driver)"
+	}
 	row, ok := u.Row(r.Provider)
 	if !ok {
 		return "hold", "meter: no provider " + r.Provider
 	}
 	used := row.Used()
 	switch {
-	case used >= r.Kill:
+	case used >= r.Kill && r.Kind != KindZcode: // a plan window resets by itself: hold, no human needed
 		return "kill", fmt.Sprintf("%s used %.0f%% >= kill %.0f%%", cmp.Or(row.Name, "total"), used*100, r.Kill*100)
 	case row.Status != "" && row.Status != "ok":
 		return "hold", fmt.Sprintf("%s status %s", cmp.Or(row.Name, "total"), row.Status)
@@ -385,12 +415,31 @@ const RouterUnit = "szmelc-autopilot-router"
 // inside the oneshot tick it would hold the tick, so the hold/kill guard of
 // the Claude workers would wait for it (the timer does not start a tick while
 // the last one is still active).
+// An agent lane (kind zcode) runs for up to an hour: it gets a unit of its own.
 func (e *Engine) routerKick(ctx context.Context) {
-	if !e.routerOn() || e.Units.Active(ctx, RouterUnit+".service") {
+	if e.Router == nil {
 		return
 	}
-	if err := e.Units.Detach(ctx, RouterUnit, "router", "tick"); err != nil {
-		e.St.Log("router lanes: start %s FAILED: %v", RouterUnit, err)
+	kick := func(unit string, args ...string) {
+		if e.Units.Active(ctx, unit+".service") {
+			return
+		}
+		if err := e.Units.Detach(ctx, unit, args...); err != nil {
+			e.St.Log("router lanes: start %s FAILED: %v", unit, err)
+		}
+	}
+	chat := false
+	for _, r := range e.Cfg.Routers() {
+		switch {
+		case !r.Enabled:
+		case r.Kind == KindZcode:
+			kick(RouterUnit+"-"+r.Name, "router", "tick", "--lane", r.Name)
+		default:
+			chat = true
+		}
+	}
+	if chat {
+		kick(RouterUnit, "router", "tick")
 	}
 }
 
@@ -425,7 +474,7 @@ func (e *Engine) routerTick(ctx context.Context, tasks []Task) {
 	}
 	scores := e.St.scores()
 	for _, r := range e.Cfg.Routers() {
-		if r.Enabled {
+		if r.Enabled && r.Kind == "" {
 			e.laneRouterTick(ctx, r, e.Cfg.rank(tasks, scores, false, r.lane()))
 		}
 	}
@@ -468,6 +517,9 @@ func (e *Engine) RouterRun(ctx context.Context, r Router, t Task) (string, error
 	if err != nil {
 		return "", err
 	}
+	if r.Kind == KindZcode {
+		return e.zcodeRun(ctx, r, t, text)
+	}
 	body, _ := taskBody(text)
 	prompt := fmt.Sprintf("You are a worker for a task board. Do this task and answer with the deliverable only, "+
 		"as plain Markdown text. You cannot run commands, read files or browse.\n\nTask %s: %s\n\n%s", t.ID, t.Title, body)
@@ -476,13 +528,18 @@ func (e *Engine) RouterRun(ctx context.Context, r Router, t Task) (string, error
 	rctx, cancel := context.WithTimeout(ctx, cmp.Or(d, 5*time.Minute))
 	defer cancel()
 	out, err := e.routerDo(rctx, r, t, prompt)
-	if err != nil { // out of the lane at once: no retry loop; Claude (or a human) takes it
-		e.St.Log("%s failed %s: %v", r.ID(), t.ID, err)
-		_ = e.Tasks.Set(ctx, t.ID, []string{"status=todo", "assignee=", "tags=" + strings.Join(routerRetag(r, t.Tags, TagRouterFailed), ",")},
-			r.ID()+" lane failed: "+clip(err.Error(), 200)+" → off the lane")
+	if err != nil {
+		e.routerFail(ctx, r, t, err)
 		return "", err
 	}
 	return out, nil
+}
+
+// routerFail takes t off lane r at once: no retry loop; Claude (or a human) takes it.
+func (e *Engine) routerFail(ctx context.Context, r Router, t Task, err error) {
+	e.St.Log("%s failed %s: %s", r.ID(), t.ID, clip(err.Error(), 300))
+	_ = e.Tasks.Set(ctx, t.ID, []string{"status=todo", "assignee=", "tags=" + strings.Join(routerRetag(r, t.Tags, TagRouterFailed), ",")},
+		r.ID()+" lane failed: "+clip(err.Error(), 200)+" → off the lane")
 }
 
 // routerDo is one request and its out file.

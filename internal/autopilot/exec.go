@@ -26,13 +26,26 @@ func run(ctx context.Context, env []string, name string, args ...string) ([]byte
 
 // runIn is run with stdin.
 func runIn(ctx context.Context, stdin io.Reader, env []string, name string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	c := exec.CommandContext(ctx, name, args...)
-	c.Stdin = stdin
+	c := exec.Command(name, args...)
 	if env != nil {
 		c.Env = append(os.Environ(), env...)
 	}
+	return runCmd(ctx, stdin, c)
+}
+
+// runDir is runIn in directory dir.
+func runDir(ctx context.Context, dir string, stdin io.Reader, name string, args ...string) ([]byte, error) {
+	c := exec.Command(name, args...)
+	c.Dir = dir
+	return runCmd(ctx, stdin, c)
+}
+
+func runCmd(ctx context.Context, stdin io.Reader, cmd *exec.Cmd) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	name := cmd.Args[0]
+	c := exec.CommandContext(ctx, name, cmd.Args[1:]...)
+	c.Env, c.Dir, c.Stdin = cmd.Env, cmd.Dir, stdin
 	var errb bytes.Buffer
 	c.Stderr = &errb
 	out, err := c.Output()
@@ -268,6 +281,7 @@ func (e *Engine) UsePath() {
 // The brief goes on stdin: with a `--` in its argv `wrapi agent` runs in the
 // foreground and takes the flags as task text.
 //
+//	wrapi agent resume --bg --timeout T --patience P --driver D RUN
 //	wrapi agent ps --json · wrapi agent log RUN -n N · wrapi drivers --rank --json
 //
 // Never --net, --ro or --runner: the run stays in WrAPI's sandbox with only DIR writable.
@@ -381,6 +395,13 @@ func (w CLIWrapi) Stop(ctx context.Context, id string) error {
 	return err
 }
 
+// Resume implements WrapiAgents (Dir, Brief and Steps are the run's own).
+func (w CLIWrapi) Resume(ctx context.Context, id string, s WrapiStart) error {
+	_, err := run(ctx, nil, w.Cmd, "agent", "resume", "--no-color", "--bg", "--timeout", s.Timeout, "--patience", s.Patience,
+		"--driver", s.Driver, id)
+	return err
+}
+
 // Remove implements WrapiAgents.
 func (w CLIWrapi) Remove(ctx context.Context, ws Workspace) error {
 	if ws.Repo != "" {
@@ -481,6 +502,7 @@ func New(cfg Config) *Engine {
 		Local: l,
 		// Always set (cheap): `autopilot router run` works with the lane off; ticks need router_lane.enabled.
 		Router: HTTPRouter{URL: cfg.Router.URL, Client: &http.Client{}},
+		Zcode:  CLIZcode{},
 		Gate: func(ctx context.Context) gpugate.State {
 			return gpugate.Current(ctx, gate, gpugate.StateDir(), gpugate.DefaultProbe(), time.Now())
 		},
@@ -507,6 +529,7 @@ func (e *Engine) DryRun(w io.Writer) {
 		e.Local = dryLocal{e.Local, w}
 	}
 	e.Notify = dryNotify{w}
+	e.Zcode = nil // the lanes hold: a dry run starts no agent
 }
 
 type dryTasks struct {
@@ -542,6 +565,11 @@ func (d dryWrapi) Prepare(_ context.Context, ws Workspace) error {
 func (d dryWrapi) Start(_ context.Context, s WrapiStart) (string, error) {
 	fmt.Fprintf(d.w, "wrapi   start driver=%s dir=%s brief=%d chars\n", s.Driver, s.Dir, len(s.Brief))
 	return "dry-run", nil
+}
+
+func (d dryWrapi) Resume(_ context.Context, id string, s WrapiStart) error {
+	fmt.Fprintf(d.w, "wrapi   resume %s driver=%s\n", id, s.Driver)
+	return nil
 }
 
 func (d dryWrapi) Remove(_ context.Context, ws Workspace) error {

@@ -22,6 +22,7 @@ type Engine struct {
 	Wrapi  WrapiAgents                         // the WrAPI lane; nil = off
 	Local  LocalAgents                         // the local lane; nil = off
 	Router RouterAPI                           // the router lane; nil = off
+	Zcode  ZcodeAPI                            // agent runs of zcode-kind lanes; nil = the lanes hold
 	Gate   func(context.Context) gpugate.State // the GPU quiet gate; nil = closed
 	Env    func(string) string                 // AP_MODE and AP_MAX beat the state files
 	Facts  func(time.Time) PaceFacts           // measured ratio and promo for limits.auto_pace; nil = off

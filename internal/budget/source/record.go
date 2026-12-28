@@ -3,11 +3,15 @@ package source
 import (
 	"bytes"
 	"encoding/json"
+	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/Szmelc-INC/Agentic/internal/budget/calc"
 )
 
 // SetPath is the file next to keysFile listing the non-null top-level keys.
@@ -52,6 +56,11 @@ func Record(body []byte, now time.Time, samples, keysFile string) error {
 		}
 		line[pre], line[pre+"_reset"] = *u, t.Unix()
 	}
+	return appendSample(samples, line)
+}
+
+// appendSample adds one JSON line to the samples file.
+func appendSample(samples string, line map[string]any) error {
 	b, err := json.Marshal(line)
 	if err != nil {
 		return err
@@ -66,6 +75,54 @@ func Record(body []byte, now time.Time, samples, keysFile string) error {
 	defer f.Close()
 	_, err = f.Write(append(b, '\n'))
 	return err
+}
+
+// backfill records a cached reading that no sample covers yet. The cache is
+// shared with every process on the machine, including ones that do not record
+// (a TUI still running a build from before Samples existed): they keep the
+// cache fresh, so without this nobody would ever record. Errors are ignored,
+// as in Record.
+func (o *OAuthSource) backfill(r calc.Reading) {
+	if o.Samples == "" || sampled(o.Samples, r.At) {
+		return
+	}
+	defer o.lock()()
+	if sampled(o.Samples, r.At) { // another process added it while we waited
+		return
+	}
+	line := map[string]any{"ts": r.At.Unix(), "session": "oauth"}
+	add := func(pre string, u float64, reset time.Time, length time.Duration) {
+		// ParseUsage made this reset up (window not started): Record omits
+		// such a window too.
+		if reset.Sub(r.At) > length-2*time.Second {
+			return
+		}
+		line[pre], line[pre+"_reset"] = math.Round(u*1e6)/1e4, reset.Unix()
+	}
+	add("h5", r.U5, r.R5, 5*time.Hour)
+	add("d7", r.U7, r.R7, 7*24*time.Hour)
+	_ = appendSample(o.Samples, line)
+}
+
+// sampled reports whether the last sample is as new as at (the cache keeps
+// times as floats, hence the second of slack). Samples stay in time order, so
+// older readings are never added.
+func sampled(path string, at time.Time) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	const tail = 4096 // a line is about 100 bytes
+	if st, err := f.Stat(); err == nil && st.Size() > tail {
+		_, _ = f.Seek(-tail, io.SeekEnd)
+	}
+	b, _ := io.ReadAll(f)
+	lines := bytes.Split(bytes.TrimSpace(b), []byte("\n"))
+	var last struct {
+		TS int64 `json:"ts"`
+	}
+	return json.Unmarshal(lines[len(lines)-1], &last) == nil && last.TS >= at.Unix()-1
 }
 
 func writeKeys(raw map[string]json.RawMessage, path string) {

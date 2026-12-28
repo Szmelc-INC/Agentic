@@ -35,7 +35,7 @@ on PATH can be a one-line shim `exec agentic army "$@"`. Its ledger view was `ar
 | `army reset WORKER[/KEY] [BUCKET] --yes` | forget quota ledger entries |
 | `army preflight` | free checks: ledger lock, roster, optional gemini-ledger import, Ollama loaded models, WRAPI |
 | `army config [path\|show\|init]` | effective config; `init` writes a commented starter (never overwrites) |
-| `army tui` | live view: roster, quota ledger (5 s refresh), plan, events; `--render --size 120x36 --keys tab` prints one frame |
+| `army tui` | live view: roster, quota ledger (5 s refresh), plan, events (roster, quota and events are also views of the ARMY tab of `agentic tui`); `--render --size 120x36 --keys tab` prints one frame |
 
 Exit codes of these: `0` ok, `1` error, `2` usage, `3` take: no room now (stderr says until when), `4` take: the
 request can never pass this bucket.

@@ -14,7 +14,7 @@ Every loop step appends one JSON line to `<state_dir>/loops.jsonl` (`agentic aut
 | Field | Meaning |
 |---|---|
 | `at` | epoch seconds of the reading |
-| `loop` | `L0-worker`, `L1-scheduler`, `L2-pace`, `L3-ranker`, `L4-meta` |
+| `loop` | `L0-worker`, `L1-scheduler`, `L2-pace`, `L3-ranker`, `L4-meta`; `L1-wrapi-timeout`, `L1-wrapi-patience` ([WrAPI calibration](agentic-autopilot.md#calibration)) |
 | `sensor` | the raw readings the step used (name → number) |
 | `setpoint`, `error` | what the loop steers to; error = setpoint − measured (sign per loop below) |
 | `actuator`, `from`, `to` | what it moves and its value before/after (`from` = `to` when it held) |

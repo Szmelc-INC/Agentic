@@ -53,6 +53,8 @@ type fakeWrapi struct {
 	startErr error
 	removed  []string
 	stopped  []string
+	resumed  []string // runs moved to another driver; starts has them too
+	moveErr  error
 }
 
 func (f *fakeWrapi) Prepare(_ context.Context, w Workspace) error {
@@ -76,6 +78,13 @@ func (f *fakeWrapi) Events(_ context.Context, id string, _ int) ([]WrapiEvent, e
 func (f *fakeWrapi) Drivers(context.Context) ([]WrapiDriver, error) { return f.drivers, nil }
 func (f *fakeWrapi) Stop(_ context.Context, id string) error {
 	f.stopped = append(f.stopped, id)
+	return nil
+}
+func (f *fakeWrapi) Resume(_ context.Context, id string, s WrapiStart) error {
+	if f.moveErr != nil {
+		return f.moveErr
+	}
+	f.resumed, f.starts = append(f.resumed, id), append(f.starts, s)
 	return nil
 }
 func (f *fakeWrapi) Remove(_ context.Context, w Workspace) error {
@@ -105,7 +114,7 @@ func laneEngine(t *testing.T, p plan.Result, tasks ...Task) (*Engine, *fakeUnits
 	e.Cfg.Wrapi.Enabled = true
 	e.Cfg.Wrapi.OutDir, e.Cfg.Wrapi.Worktree = t.TempDir(), t.TempDir()
 	rt := &recTasks{tasks: tasks, shows: map[string]string{}}
-	w := &fakeWrapi{logs: map[string][]string{}, drivers: healthy("mercury", "ecosia", "google-ai", "chatgpt", "deepai")}
+	w := &fakeWrapi{logs: map[string][]string{}, events: map[string][]WrapiEvent{}, drivers: healthy("mercury", "ecosia", "google-ai", "chatgpt", "deepai")}
 	e.Tasks, e.Wrapi = rt, w
 	return e, u, rt, w
 }
@@ -643,7 +652,7 @@ func TestLaneErrorNextDriver(t *testing.T) {
 	rows := e.laneRuns()
 	rows[2].Started = old
 	seedRun(t, e, rows...)
-	w.runs = append(w.runs, WrapiRun{ID: "run-1", Driver: "google-ai", Status: "failed"})
+	w.runs[0].Driver = "google-ai" // moved there, failed again
 	rt.sets = nil
 	e.laneTick(context.Background(), rt.tasks)
 	if len(w.starts) != 2 || w.starts[1].Driver != "mercury" {
@@ -654,7 +663,7 @@ func TestLaneErrorNextDriver(t *testing.T) {
 	rows = e.laneRuns()
 	rows[3].Started = old
 	seedRun(t, e, rows...)
-	w.runs = append(w.runs, WrapiRun{ID: "run-2", Driver: "mercury", Status: "failed"})
+	w.runs[0].Driver = "mercury"
 	e.Cfg.Wrapi.Attempts = 5
 	rt.sets = nil
 	e.laneTick(context.Background(), rt.tasks)
@@ -676,6 +685,11 @@ func TestLaneStallSwitchesDriver(t *testing.T) {
 	e.laneTick(context.Background(), rt.tasks)
 	if len(w.stopped) != 0 || len(w.starts) != 0 {
 		t.Fatalf("an error in the work is no stall: stopped %v", w.stopped)
+	}
+	w.logs["r1"] = append(w.logs["r1"], `09:40:30 step 4 waiting 30s: Post "http://127.0.0.1:8787/v1/ask": dial tcp 127.0.0.1:8787: connect: connection refused`)
+	e.laneTick(context.Background(), rt.tasks)
+	if len(w.stopped) != 0 {
+		t.Fatalf("a wait for the local wrapi serve is no stall (patience handles it): stopped %v", w.stopped)
 	}
 	w.logs["r1"] = append(w.logs["r1"], "09:41:00 step 4 waiting 1m4s: mercury: rate limited (429)", "")
 	e.laneTick(context.Background(), rt.tasks)
@@ -717,5 +731,74 @@ func TestRateOnlySites(t *testing.T) {
 	}
 	if _, err := e.Rate("mercury", "quality", 5, "x"); err != nil {
 		t.Error(err)
+	}
+}
+
+// A failed run goes on on the next driver with its id and dir: once per tick,
+// and nothing of the first driver is booked on the second.
+func TestLaneMoveKeepsProgress(t *testing.T) {
+	ctx := context.Background()
+	e, _, rt, w := laneEngine(t, plan.Result{}, task("T-0001", "doing", "P1", "autopilot research"))
+	rt.tasks[0].Assignee = "wrapi"
+	dir := filepath.Join(e.Cfg.Wrapi.OutDir, "T-0001", "1-1")
+	seedRun(t, e, laneRun{Task: "T-0001", Run: "r1", Driver: "mercury", Attempt: 1, Started: time.Now().Add(-10 * time.Minute).Unix(), Status: "active", Dir: dir})
+	w.runs = []WrapiRun{{ID: "r1", Driver: "mercury", Status: "failed", Text: "rate limited"}}
+	w.logs["r1"] = []string{"12-28 00:10:00 1 waiting 30s: mercury: rate limited (429)"}
+	w.events["r1"] = []WrapiEvent{{Type: "wait", Time: time.Now()}}
+	e.laneTick(ctx, rt.tasks)
+	rows := e.laneRuns()
+	if !slices.Equal(w.resumed, []string{"r1"}) || len(w.prepared) != 0 || len(rows) != 2 || rows[0].Status != "failed" ||
+		rows[1].Run != "r1" || rows[1].Dir != dir || rows[1].Driver != "ecosia" || rows[1].Attempt != 2 || rows[1].Status != "active" {
+		t.Fatalf("resumed %v prepared %v rows %+v", w.resumed, w.prepared, rows)
+	}
+	if es := e.LaneErrors(9, ""); len(es) != 1 || e.counts()["mercury"].err != 1 {
+		t.Fatalf("errors %+v counts %+v", es, e.counts())
+	}
+	if gone, err := e.Clean(ctx, "T-0001"); err != nil || len(gone) != 0 {
+		t.Fatalf("cleaned the dir of an active run: %v %v", gone, err)
+	}
+
+	// A tick right after the move may still see the old status.
+	e.laneTick(ctx, rt.tasks)
+	if len(w.resumed) != 1 {
+		t.Fatalf("the old status burned an attempt: %v", w.resumed)
+	}
+
+	// It runs on the new driver: the wait before the move is no stall.
+	w.runs = []WrapiRun{{ID: "r1", Driver: "ecosia", Status: "running"}}
+	w.logs["r1"] = append(w.logs["r1"], "12-28 00:11:00 1 moved from mercury to ecosia")
+	w.events["r1"] = append(w.events["r1"], WrapiEvent{Type: "move", OK: true, Time: time.Now()})
+	e.laneTick(ctx, rt.tasks)
+	if len(w.stopped) != 0 || len(w.resumed) != 1 {
+		t.Fatalf("stopped %v resumed %v", w.stopped, w.resumed)
+	}
+	w.runs[0].Status = "done"
+	e.laneTick(ctx, rt.tasks)
+	if es := e.LaneErrors(9, "ecosia"); len(es) != 0 || e.counts()["ecosia"].err != 0 {
+		t.Fatalf("mercury's errors booked on ecosia: %+v", es)
+	}
+	if gone, err := e.Clean(ctx, "T-0001"); err != nil || len(gone) != 1 || len(w.removed) != 1 {
+		t.Fatalf("shared dir: gone %v removed %v %v", gone, w.removed, err)
+	}
+	for _, r := range e.laneRuns() {
+		if r.Dir != "" {
+			t.Errorf("row keeps a removed dir: %+v", r)
+		}
+	}
+}
+
+// A run that can't be resumed, or is gone, starts afresh in a new dir.
+func TestLaneMoveFallsBack(t *testing.T) {
+	for name, gone := range map[string]bool{"refused": false, "vanished": true} {
+		e, _, rt, w := laneEngine(t, plan.Result{}, task("T-0001", "doing", "P1", "autopilot research"))
+		rt.tasks[0].Assignee = "wrapi"
+		seedRun(t, e, laneRun{Task: "T-0001", Run: "r1", Driver: "mercury", Attempt: 1, Started: time.Now().Add(-10 * time.Minute).Unix(), Status: "active", Dir: "/o/1"})
+		if !gone {
+			w.runs, w.moveErr = []WrapiRun{{ID: "r1", Driver: "mercury", Status: "failed"}}, errors.New("no")
+		}
+		e.laneTick(context.Background(), rt.tasks)
+		if rows := e.laneRuns(); len(w.resumed) != 0 || len(w.prepared) != 1 || len(rows) != 2 || rows[1].Run != "run-1" || rows[1].Attempt != 2 {
+			t.Errorf("%s: resumed %v prepared %d rows %+v", name, w.resumed, len(w.prepared), rows)
+		}
 	}
 }

@@ -37,7 +37,7 @@ type Deps struct {
 	Roster   roster.Roster
 	Loc      *time.Location
 	Now      func() time.Time
-	View     func() (*quota.State, error)
+	View     func() (*quota.State, error) // state and error both set: usable, with a warning
 	Status   func(ui.Styles, []quota.Row, time.Time, bool) string
 	PlanText func(ui.Styles, plan.Plan, bool) string
 }
@@ -162,10 +162,13 @@ func (m *Model) load() tea.Cmd {
 	view, path := m.d.View, quota.EventsPath(m.d.Cfg.Ledger)
 	return func() tea.Msg {
 		st, err := view()
-		if err != nil {
+		if st == nil {
 			return loadMsg{err: err}
 		}
-		evs, err := quota.ReadEvents(path)
+		evs, everr := quota.ReadEvents(path)
+		if everr != nil {
+			err = everr
+		}
 		return loadMsg{st, evs, err}
 	}
 }
@@ -424,7 +427,7 @@ func (m *Model) planCmd(args []string, line string) tea.Cmd {
 			return planMsg{err: err}
 		}
 		st, err := view()
-		if err != nil {
+		if st == nil {
 			return planMsg{err: err}
 		}
 		return planMsg{p: plan.Make(in, o, r, st, now(), loc), line: line}
@@ -526,62 +529,7 @@ func trimW(s string, w int) string {
 // ---------------------------------------------------------------- tabs
 
 func (m *Model) rosterView(h int) string {
-	ws := m.d.Roster.Workers
-	if len(ws) == 0 {
-		return m.s.Dim.Render("  empty roster")
-	}
-	m.sel = max(0, min(m.sel, len(ws)-1))
-	now := m.d.Now()
-	listW := 26
-	for _, w := range ws {
-		listW = max(listW, lipgloss.Width(w.Name)+10)
-	}
-	listW = min(listW, max(20, m.w/3))
-	// list, windowed around the selection
-	start := max(0, min(m.sel-h/2, len(ws)-h))
-	var list []string
-	for i := start; i < min(len(ws), start+h); i++ {
-		w := ws[i]
-		mark := "  "
-		name := m.s.Silver.Render(w.Name)
-		if ok, _ := w.Usable(now, m.d.Loc); !ok || w.Tier == "skip" {
-			name = m.s.Dim.Render(w.Name)
-		}
-		if i == m.sel {
-			mark = m.s.Accent.Render("▌ ")
-			name = m.s.Bold.Render(w.Name)
-		}
-		tier := m.s.Dim.Render(w.Tier)
-		if w.Tier == "strong" {
-			tier = m.s.Accent.Render(w.Tier)
-		}
-		row := mark + name
-		gap := max(1, listW-lipgloss.Width(row)-lipgloss.Width(tier)-1)
-		list = append(list, row+strings.Repeat(" ", gap)+tier)
-	}
-	left := lipgloss.NewStyle().Width(listW).Render(strings.Join(list, "\n"))
-	sep := m.s.Line.Render(strings.Repeat("│\n", max(1, h-1)) + "│")
-
-	cw := max(20, m.w-listW-4)
-	card := m.card(ws[m.sel], cw)
-	lines := strings.Split(card, "\n")
-	m.scroll = max(0, min(m.scroll, len(lines)-h))
-	right := strings.Join(lines[m.scroll:min(len(lines), m.scroll+h)], "\n")
-	return lipgloss.JoinHorizontal(lipgloss.Top, left, " ", sep, " ", right)
-}
-
-func (m *Model) card(w roster.Worker, width int) string {
-	key := fmt.Sprintf("%s@%d", w.Name, width)
-	if c, ok := m.cards[key]; ok {
-		return c
-	}
-	md := WorkerMarkdown(w)
-	out := md
-	if txt, err := RenderMarkdown(md, m.s.C, width-2); err == nil {
-		out = strings.Trim(txt, "\n")
-	}
-	m.cards[key] = out
-	return out
+	return RosterView(m.s, m.d.Roster.Workers, &m.sel, &m.scroll, m.cards, m.d.Now(), m.d.Loc, m.w, h)
 }
 
 func (m *Model) ledgerView() string {
@@ -607,39 +555,7 @@ func (m *Model) planView() string {
 	return m.s.Dim.Render(":"+m.planArg) + "\n\n" + m.d.PlanText(m.s, *m.plan, m.all)
 }
 
-func (m *Model) eventsView() string {
-	if len(m.evs) == 0 {
-		return m.s.Dim.Render("no ledger events yet: scripts write them with `army take` / `army mark`")
-	}
-	evs := m.evs
-	if len(evs) > 200 {
-		evs = evs[len(evs)-200:]
-	}
-	var rows [][]string
-	for i := len(evs) - 1; i >= 0; i-- {
-		ev := evs[i]
-		spent := ""
-		if ev.Requests > 0 {
-			spent = fmt.Sprintf("%d req", ev.Requests)
-		}
-		if ev.Tokens > 0 {
-			spent += " " + roster.Short(ev.Tokens) + " tok"
-		}
-		op := ev.Op
-		switch op {
-		case "take":
-			op = m.s.Accent.Render(op)
-		case "deny", "mark":
-			op = m.s.Danger.Render(op)
-		default:
-			op = m.s.Silver.Render(op)
-		}
-		rows = append(rows, []string{ev.Time.In(m.d.Loc).Format("01-02 15:04:05"), op, ev.Worker, ev.Key, ev.Bucket, strings.TrimSpace(spent),
-			m.s.Dim.Render(trunc(ev.Reason, max(10, m.w-80)))})
-	}
-	return m.s.Header.Render("events") + m.s.Dim.Render("  newest first") + "\n\n" +
-		m.s.Table([]string{"time", "op", "worker", "key", "bucket", "spent", "reason"}, rows, nil)
-}
+func (m *Model) eventsView() string { return EventsView(m.s, m.evs, m.d.Loc, m.w) }
 
 func trunc(s string, n int) string {
 	r := []rune(s)
