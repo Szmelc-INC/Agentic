@@ -56,7 +56,7 @@ var tabNames = []string{"roster", "ledger", "plan", "events"}
 
 // commands is the palette registry.
 var commands = []struct{ name, args, desc string }{
-	{"plan", "PATH… [--lines] [--lang pl] [--levels N] [--deadline 12h] [--private] [--allow-unknown]", "size a job"},
+	{"plan", PlanUsage, "size a job"},
 	{"show", "WORKER", "open a worker's card"},
 	{"roster", "", "roster tab"},
 	{"ledger", "", "ledger tab"},
@@ -339,7 +339,7 @@ func (m *Model) run(line string) tea.Cmd {
 	switch name {
 	case "plan":
 		if len(f) < 2 {
-			m.note = "usage: plan PATH… [--lines] [--lang pl] [--levels N] [--deadline 12h] [--private] [--allow-unknown]"
+			m.note = "usage: plan " + PlanUsage
 			return nil
 		}
 		m.busy, m.note = true, "planning…"
@@ -377,21 +377,39 @@ func (m *Model) run(line string) tea.Cmd {
 	return nil
 }
 
-// planCmd parses the small flag set of the palette and plans in the background.
+// planCmd plans in the background; a bad flag is reported at once.
 func (m *Model) planCmd(args []string, line string) tea.Cmd {
-	cfg := m.d.Cfg
+	run, err := PlanJob(m.d, args)
+	if err != nil {
+		m.busy, m.note = false, err.Error()
+		return nil
+	}
+	return func() tea.Msg {
+		p, err := run()
+		return planMsg{p: p, line: line, err: err}
+	}
+}
+
+// PlanUsage is the flag set PlanJob understands.
+const PlanUsage = "PATH… [--lines] [--ext md,txt] [--lang pl] [--levels N] [--deadline 12h] [--private] [--paid] [--allow-unknown]"
+
+// PlanJob parses PATH… and the small flag set of the palette (PlanUsage). The
+// returned run measures the paths and plans; it may read a lot, so call it in
+// the background. Shared with the ARMY tab of `agentic tui`.
+func PlanJob(d Deps, args []string) (run func() (plan.Plan, error), err error) {
+	cfg := d.Cfg
 	o := plan.Opts{PromptChars: cfg.PromptChars, AnswerTokens: cfg.AnswerTokens, Levels: 1, Retry: cfg.RetryFactor,
 		MaxPack: cfg.MaxPack, MinQuality: cfg.MinQuality, TopShare: cfg.TopShare, Lang: "code"}
 	var mo plan.MeasureOpts
 	var paths []string
 	for i := 0; i < len(args); i++ {
-		a := args[i]
-		val := func() string {
-			if i+1 < len(args) {
-				i++
-				return args[i]
+		a, v := args[i], ""
+		switch a {
+		case "--lang", "--levels", "--deadline", "--ext":
+			if i++; i >= len(args) {
+				return nil, fmt.Errorf("%s needs a value", a)
 			}
-			return ""
+			v = args[i]
 		}
 		switch a {
 		case "--lines":
@@ -403,35 +421,43 @@ func (m *Model) planCmd(args []string, line string) tea.Cmd {
 		case "--paid":
 			o.AllowPaid = true
 		case "--lang":
-			o.Lang = val()
+			o.Lang = v
 		case "--levels":
-			o.Levels, _ = strconv.Atoi(val())
+			if o.Levels, err = strconv.Atoi(v); err != nil || o.Levels < 1 {
+				return nil, fmt.Errorf("bad --levels %q (want 1 or more)", v)
+			}
 		case "--deadline":
-			o.Deadline, _ = time.ParseDuration(val())
+			if o.Deadline, err = time.ParseDuration(v); err != nil || o.Deadline <= 0 {
+				return nil, fmt.Errorf("bad --deadline %q (want e.g. 12h)", v)
+			}
 		case "--ext":
-			mo.Exts = strings.Split(val(), ",")
+			mo.Exts = strings.Split(v, ",")
 		default:
+			if strings.HasPrefix(a, "--") {
+				return nil, fmt.Errorf("unknown flag %s", a)
+			}
 			paths = append(paths, config.Expand(a))
 		}
 	}
+	if len(paths) == 0 {
+		return nil, fmt.Errorf("no path given")
+	}
 	cpt, ok := cfg.CharsPerToken[o.Lang]
 	if !ok {
-		m.busy, m.note = false, "unknown --lang "+o.Lang
-		return nil
+		return nil, fmt.Errorf("unknown --lang %s", o.Lang)
 	}
 	o.CPT = cpt
-	view, r, now, loc := m.d.View, m.d.Roster, m.d.Now, m.d.Loc
-	return func() tea.Msg {
+	return func() (plan.Plan, error) {
 		in, err := plan.Measure(paths, mo)
 		if err != nil {
-			return planMsg{err: err}
+			return plan.Plan{}, err
 		}
-		st, err := view()
+		st, err := d.View()
 		if st == nil {
-			return planMsg{err: err}
+			return plan.Plan{}, err
 		}
-		return planMsg{p: plan.Make(in, o, r, st, now(), loc), line: line}
-	}
+		return plan.Make(in, o, d.Roster, st, d.Now(), d.Loc), nil
+	}, nil
 }
 
 // View renders the frame.

@@ -64,7 +64,8 @@ func press(t *testing.T, m Model, msg tea.Msg) Model {
 	nm, cmd := m.Update(msg)
 	m = nm.(Model)
 	if cmd != nil {
-		if l, ok := cmd().(armyLoadMsg); ok {
+		switch l := cmd().(type) {
+		case armyLoadMsg, armyPlanMsg:
 			m = send(t, m, l)
 		}
 	}
@@ -88,6 +89,9 @@ func TestArmyWorkersViews(t *testing.T) {
 	notWant(t, v, "mercury", "--all")
 	m = send(t, m, typ("a")...)
 	notWant(t, view(m), "untouched limit(s)")
+
+	m = press(t, m, key(tea.KeyRight))
+	want(t, view(m), "[Plan]", "no plan yet")
 
 	m = press(t, m, key(tea.KeyRight))
 	want(t, view(m), "[Events]", "take", "mark", "quota-429")

@@ -23,19 +23,24 @@ type armyScreen struct {
 	filter  string
 	lastErr army.LastError
 	ledgErr string
-	workers armyWorkers // the roster, quota and events views
+	workers armyWorkers // the roster, quota, plan and events views
 }
 
 func (a *armyScreen) Configure(e Env)    { a.env = e }
 func (a *armyScreen) SetFilter(f string) { a.filter, a.workers.sel, a.workers.scroll = f, 0, 0 }
 func (a *armyScreen) Title() string      { return "ARMY" }
 func (a *armyScreen) Keys() []Key {
-	ks := []Key{{"←/→", "view"}}
+	if a.workers.ask != nil {
+		return []Key{{"enter", "size the job"}, {"esc", "cancel"}}
+	}
+	ks := []Key{{"←/→", "view"}, {"p", "plan a job"}}
 	switch a.workers.view {
 	case avRoster:
 		ks = append(ks, Key{"↑/↓", "worker"}, Key{"J/K", "scroll card"})
 	case avQuota:
 		ks = append(ks, Key{"↑/↓", "scroll"}, Key{"a", "all limits"})
+	case avPlan:
+		ks = append(ks, Key{"↑/↓", "scroll"}, Key{"a", "all"})
 	case avEvents:
 		ks = append(ks, Key{"↑/↓", "scroll"})
 	default:
@@ -43,6 +48,9 @@ func (a *armyScreen) Keys() []Key {
 	}
 	return ks
 }
+
+// Captures: the open path prompt takes every key (q, digits, / …).
+func (a *armyScreen) Captures(string) bool { return a.workers.ask != nil }
 
 // SetActive: showing the tab reloads the open workers view.
 func (a *armyScreen) SetActive(on bool) tea.Cmd {
@@ -64,7 +72,12 @@ func (a *armyScreen) Update(msg tea.Msg, r *state.Report) (Screen, tea.Cmd) {
 		return a, a.workers.load()
 	case armyLoadMsg:
 		a.workers.loaded(msg)
+	case armyPlanMsg:
+		a.workers.planned(msg)
 	case tea.KeyMsg:
+		if a.workers.ask != nil {
+			return a, a.workers.askKey(msg)
+		}
 		return a, a.workers.key(msg.String())
 	}
 	return a, nil
