@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"strings"
 
@@ -96,6 +97,24 @@ func apLocal(e *Env) *cobra.Command {
 					}
 				}
 				return err
+			})},
+		&cobra.Command{Use: "onboard", Short: "Print the effective onboarding brief (path + text)", Args: cobra.NoArgs,
+			RunE: withAutopilot(func(_ *cobra.Command, ap *autopilot.Engine, _ []string) error {
+				path := ap.Cfg.Local.Onboard
+				if path == "" {
+					return say(e, "onboarding off")
+				}
+				b, err := os.ReadFile(path)
+				if err != nil {
+					return say(e, "no onboarding (%s missing)", path)
+				}
+				if werr := say(e, "%s", path); werr != nil {
+					return werr
+				}
+				if _, werr := io.WriteString(e.Out, strings.TrimSpace(string(b))+"\n"); werr != nil {
+					return werr
+				}
+				return nil
 			})},
 	)
 	return cmd
