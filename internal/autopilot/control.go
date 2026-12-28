@@ -61,10 +61,11 @@ func (e *Engine) SetMax(n int) error {
 }
 
 // SetTrickle allows or forbids the trickle phase; every 5h reset allows it again.
+// Switching it on also ends a cooldown.
 func (e *Engine) SetTrickle(on bool) error {
 	if on {
 		e.St.Log("trickle on")
-		return e.St.Remove("trickle-off")
+		return e.St.Remove("trickle-off", "trickle.cool", "trickle.idle")
 	}
 	e.St.Log("trickle off")
 	return e.St.Touch("trickle-off")
