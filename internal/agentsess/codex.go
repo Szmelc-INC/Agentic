@@ -3,6 +3,7 @@ package agentsess
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"os"
@@ -10,32 +11,62 @@ import (
 	"strings"
 )
 
-// listCodex: ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl; names from
-// session_index.jsonl (the last line of an id wins). `codex resume ID` in cwd.
+// codexArchived is the status of a session in archived_sessions/.
+const codexArchived = "archived"
+
+// listCodex: ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl and, after `codex
+// archive`, ~/.codex/archived_sessions/rollout-*.jsonl; names from
+// session_index.jsonl (the last line of an id wins). `codex resume ID` in cwd;
+// Codex refuses to resume an archived session, so that one is unarchived first.
 func listCodex(o Options) ([]Session, error) {
-	root := filepath.Join(o.CodexDir, "sessions")
-	if _, err := os.Stat(root); err != nil {
-		return nil, nil
+	live, err := codexRollouts(filepath.Join(o.CodexDir, "sessions"))
+	archived, aerr := codexRollouts(filepath.Join(o.CodexDir, "archived_sessions"))
+	err = errors.Join(err, aerr)
+	if len(live)+len(archived) == 0 {
+		return nil, err
 	}
 	names := codexNames(filepath.Join(o.CodexDir, "session_index.jsonl"))
-	var out []Session
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasPrefix(d.Name(), "rollout-") || !strings.HasSuffix(d.Name(), ".jsonl") {
-			return nil
-		}
+	read := func(p string) (Session, bool) {
 		s, ok := readCodex(p)
 		if !ok {
-			return nil
+			return s, false
 		}
 		if n := names[s.ID]; n != "" && n != "New voice chat" {
 			s.Title = oneLine(n, 120)
 		}
 		s.Harness, s.Path, s.Updated = Codex, p, modTime(p)
 		s.Argv = []string{"codex", "resume", s.ID}
+		return s, true
+	}
+	out := scanFiles(live, read)
+	seen := map[string]bool{}
+	for _, s := range out {
+		seen[s.ID] = true
+	}
+	for _, s := range scanFiles(archived, read) {
+		if seen[s.ID] {
+			continue
+		}
+		s.Status = codexArchived
+		// ";": resume also when it was unarchived since the listing.
+		s.Argv = []string{"sh", "-c", `codex unarchive "$1"; exec codex resume "$1"`, "codex", s.ID}
 		out = append(out, s)
+	}
+	return out, err
+}
+
+func codexRollouts(root string) ([]string, error) {
+	if _, err := os.Stat(root); err != nil {
+		return nil, nil
+	}
+	var files []string
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasPrefix(d.Name(), "rollout-") && strings.HasSuffix(d.Name(), ".jsonl") {
+			files = append(files, p)
+		}
 		return nil
 	})
-	return out, err
+	return files, err
 }
 
 func codexNames(p string) map[string]string {
@@ -88,7 +119,7 @@ func readCodex(p string) (Session, bool) {
 			if json.Unmarshal(line, &l) == nil {
 				pl := l.Payload
 				switch {
-				case l.Type == "session_meta":
+				case l.Type == "session_meta" && s.ID == "": // a fork repeats its parent's meta later
 					s.ID, s.Cwd = pl.ID, pl.Cwd
 				case l.Type == "event_msg" && pl.Type == "user_message" && first == "":
 					first = realText(pl.Message)

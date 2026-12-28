@@ -6,9 +6,7 @@
 package zai
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -19,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Szmelc-INC/Agentic/internal/provider"
+	"github.com/Szmelc-INC/Agentic/internal/sqliteq"
 )
 
 // Name is the registry name.
@@ -166,25 +165,7 @@ func readLog(ctx context.Context, db string, since time.Time) ([]row, error) {
  cache_read_input_tokens cached, substr(coalesce(error_message,''),1,200) error
  from model_usage where provider_id='%s' and (started_at>=%d or error_message like '[1310]%%')
  order by started_at`, Account, since.UnixMilli())
-	cmd := exec.CommandContext(ctx, "sqlite3", "-init", os.DevNull, "-batch", "-readonly", "-json",
-		"-cmd", ".timeout 2000", db, q)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return nil, fmt.Errorf("sqlite3: %w: %.200s", err, msg)
-		}
-		return nil, fmt.Errorf("sqlite3: %w", err)
-	}
-	if len(bytes.TrimSpace(out)) == 0 { // -json prints nothing for no rows
-		return nil, nil
-	}
-	var rows []row
-	if err := json.Unmarshal(out, &rows); err != nil {
-		return nil, fmt.Errorf("sqlite3 output: %w", err)
-	}
-	return rows, nil
+	return sqliteq.Rows[row](ctx, db, q)
 }
 
 // credits is the published formula; requests outside peak hours cost half.

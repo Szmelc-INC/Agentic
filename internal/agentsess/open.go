@@ -91,8 +91,12 @@ func (o Opener) Command(s Session) (*exec.Cmd, string, error) {
 	if len(s.Argv) == 0 {
 		return nil, "", fmt.Errorf("%s: no resume command", s.Key())
 	}
-	if _, err := o.LookPath(s.Argv[0]); err != nil {
-		return nil, "", fmt.Errorf("%s is not installed (needed to resume %s)", s.Argv[0], s.Key())
+	bin := s.Argv[0]
+	if bin == "sh" && len(s.Argv) > 3 {
+		bin = s.Argv[3] // sh -c SCRIPT HARNESS ID: the harness is what may be missing
+	}
+	if _, err := o.LookPath(bin); err != nil {
+		return nil, "", fmt.Errorf("%s is not installed (needed to resume %s)", bin, s.Key())
 	}
 	cwd := s.Cwd
 	if fi, err := o.Stat(cwd); cwd == "" || err != nil || !fi.IsDir() {

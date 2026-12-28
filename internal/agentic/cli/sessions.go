@@ -65,13 +65,14 @@ func sessionsCmd(e *Env) *cobra.Command {
 		Use:   "sessions [QUERY...]",
 		Short: "Sessions of every agent harness (Claude, Codex, Gemini, zcode, WrAPI, local lane, centrala), newest first",
 		Long: "Finds the sessions of every agent harness on this machine: Claude Code (~/.claude/projects),\n" +
-			"Codex (~/.codex/sessions), Gemini CLI (~/.gemini/tmp), zcode/GLM (~/.zcode/v2/sessions), WrAPI agent\n" +
-			"runs (~/.local/state/wrapi/agents; runs of the local lane are harness local), centrala workspaces and\n" +
+			"Codex (~/.codex/sessions, archived_sessions), Gemini CLI (~/.gemini/tmp), zcode/GLM (~/.zcode/v2/sessions,\n" +
+			"and with sqlite3 installed the CLI's ~/.zcode/cli/db), WrAPI agent runs\n" +
+			"(~/.local/state/wrapi/agents; runs of the local lane are harness local), centrala workspaces and\n" +
 			"autopilot workers (~/.centrala/ws, one row each instead of their Claude sessions). QUERY words must\n" +
 			"all occur in harness, kind, id, title, cwd or status.\n\n" +
 			"`open` resumes one in its own harness: a new tmux window inside tmux, else a new terminal window\n" +
 			"(" + agentsess.EnvMode + "=auto|tmux|terminal|here; " + agentsess.EnvTerminal + "=\"kitty --directory {cwd} {argv}\").\n" +
-			"A running WrAPI run opens its log instead; nothing running is ever stopped.",
+			"A running WrAPI run opens its log instead; an archived Codex session is unarchived first; nothing running is ever stopped.",
 		Example: "  agentic sessions\n" +
 			"  agentic sessions --harness codex,gemini\n" +
 			"  agentic sessions T-0324\n" +
@@ -108,7 +109,7 @@ func sessionsCmd(e *Env) *cobra.Command {
 				if e.JSON {
 					return e.PrintJSON(map[string]any{"session": s, "mode": m, "dir": c.Dir, "argv": c.Args})
 				}
-				fmt.Fprintf(e.Out, "cd %s && %s\n", c.Dir, strings.Join(c.Args, " "))
+				fmt.Fprintf(e.Out, "cd %s && %s\n", shellWord(c.Dir), shellWords(c.Args))
 				return nil
 			}
 			if m == agentsess.ModeHere {
@@ -126,6 +127,22 @@ func sessionsCmd(e *Env) *cobra.Command {
 	open.Flags().BoolVar(&dry, "dry-run", false, "print the command instead of running it")
 	cmd.AddCommand(lsCmd, open)
 	return cmd
+}
+
+// shellWords joins argv into a line that can be pasted into a shell.
+func shellWords(argv []string) string {
+	out := make([]string, len(argv))
+	for i, a := range argv {
+		out[i] = shellWord(a)
+	}
+	return strings.Join(out, " ")
+}
+
+func shellWord(a string) string {
+	if a != "" && !strings.ContainsAny(a, " \t\n'\"`$\\;&|<>()*?[]{}!#~") {
+		return a
+	}
+	return "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
 }
 
 func shortID(id string) string {

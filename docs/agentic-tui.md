@@ -115,9 +115,9 @@ the kind after a slash). Discovery (`internal/agentsess`) reads only bounded par
 | harness | read from | resumed with (in the session's directory) |
 |---|---|---|
 | claude | `~/.claude/projects/*/*.jsonl` (head + tail: cwd, custom title, first prompt) | `claude --resume ID` |
-| codex | `~/.codex/sessions/**/rollout-*.jsonl`, names from `session_index.jsonl` (`$CODEX_HOME`) | `codex resume ID` |
+| codex | `~/.codex/sessions/**/rollout-*.jsonl`, names from `session_index.jsonl` (`$CODEX_HOME`); `~/.codex/archived_sessions/` (status `archived`) | `codex resume ID`; an archived one after `codex unarchive ID` (Codex refuses it otherwise) |
 | gemini | `~/.gemini/tmp/<project>/chats/session-*.json[l]`; project = `projects.json` name, sha256 of the path or `.project_root` | `gemini --resume UUID` |
-| zcode | `~/.zcode/v2/sessions/*/sess_*.json` (the leading `meta` only) | `zcode --resume sess_…` |
+| zcode | `~/.zcode/v2/sessions/*/sess_*.json` (the leading `meta` only), plus the interactive sessions only the CLI knows: `session` table of `~/.zcode/cli/db/db.sqlite`, read-only, needs `sqlite3` (skipped without it) | `zcode --resume sess_…` |
 | wrapi | `~/.local/state/wrapi/agents/*/{run,status}.json` (agent runs; chats are not resumable) | `wrapi agent resume ID`; a running run opens `wrapi agent log ID -f` |
 | local | WrAPI runs whose directory is under `~/.local/share/agentic/local-lane` | as wrapi |
 | claude/centrala, claude/autopilot | `~/.centrala/ws/*` (`$CENTRALA_ROOT`): one row per workspace, folding its Claude sessions; workers are `-ap-t-` workspaces | centrala's own launch line with `--resume` of the newest session (`--continue` if none) and its env |
@@ -140,5 +140,5 @@ agentic sessions T-0324 --json           # query words, JSON
 agentic sessions open 4b62b294           # id, id prefix or harness:id; --mode here|tmux|terminal, --dry-run
 ```
 
-Known gaps: the szmelc-mem session index is not used (a full scan of ~1000 sessions takes about a second, in the
-background); Codex archived sessions and zcode CLI-only sessions (`~/.zcode/cli/db`) are not listed.
+A full scan of ~1000 sessions takes about 0.4 s. The szmelc-mem index is deliberately not used: it has no session
+renames (`custom-title`), so every transcript would still have to be read, and at most ~0.2 s is left to save.
