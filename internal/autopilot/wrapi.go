@@ -442,6 +442,11 @@ func (e *Engine) laneDone(ctx context.Context, r laneRun, x WrapiRun, t Task) la
 	return r
 }
 
+// declined reports whether a run failed because the model refused its task
+// (agent.ErrRefused of wrapi). However fast, that is about the task: an
+// attempt, and no sign that the lane is down.
+func declined(x WrapiRun) bool { return strings.Contains(x.Text, "the model declined the task") }
+
 // laneFail books a failed run, then retries it or hands the task to Claude.
 // A stalled run (stopped by reconcile: its driver refuses) is an attempt, never a
 // fast failure: the site, not the lane, is down, and refusals on every driver hand
@@ -453,7 +458,7 @@ func (e *Engine) laneFail(ctx context.Context, rows []laneRun, i int, x WrapiRun
 	e.bookRuntime(r, drv, runStatus(x), e.journal(ctx, r, drv))
 	e.rate(drv, "reliability", -6, "auto: "+x.Status)
 	next := r.Attempt + 1
-	if x.Status != "stalled" && e.St.Now().Unix()-r.Started < laneFastS {
+	if x.Status != "stalled" && !declined(x) && e.St.Now().Unix()-r.Started < laneFastS {
 		rows[i].Status, next = "fastfail", r.Attempt // the site, not the task: not an attempt
 		e.laneFastFailure(ctx, r.Task)
 	} else {

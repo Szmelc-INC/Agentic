@@ -539,7 +539,7 @@ func (e *Engine) localFail(ctx context.Context, rows []laneRun, i int, x WrapiRu
 	r := rows[i]
 	next := r.Attempt + 1
 	e.localForget(r.Run)
-	if x.Status != "stalled" && e.St.Now().Unix()-r.Started < laneFastS {
+	if x.Status != "stalled" && !declined(x) && e.St.Now().Unix()-r.Started < laneFastS {
 		rows[i].Status, next = "fastfail", r.Attempt // the model server, not the task: not an attempt
 		e.localFastFailure(ctx, r.Task)
 	} else {
