@@ -71,7 +71,7 @@ func armyCmd(e *Env) *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error { return c.Help() },
 	}
-	cmd.AddCommand(armyStatusCmd(e), armyWatchCmd(e), armyLimitsCmd(e), armyQueueCmd(e), armyHealthCmd(e))
+	cmd.AddCommand(armyStatusCmd(e), armyWatchCmd(e), armyLimitsCmd(e), armyQueueCmd(e), armyHealthCmd(e), armyScanCmd(e))
 	armycli.Attach(cmd, func(c *cobra.Command, args []string) {
 		if r := c.Root(); r.PersistentPreRun != nil {
 			r.PersistentPreRun(c, args)
