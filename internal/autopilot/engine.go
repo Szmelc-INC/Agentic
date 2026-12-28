@@ -311,10 +311,17 @@ func (e *Engine) tick(ctx context.Context, now time.Time) error {
 	stamp := now.Format(time.DateTime)
 	effort := effortFor(live, p.Tier)
 
+	if p.U5 < e.Cfg.Limits.Spawn5 { // a new 5h window (the hold that RESUME clears may never have been set)
+		e.clearTrickleCool()
+	}
 	if p.U5 >= e.Cfg.Limits.Spawn5 { // no regular spawns; trickle once they are all gone
 		phase := "drain"
 		if e.tricklePhase(p, running) {
 			phase = "trickle"
+		}
+		cool := e.trickleCool(now)
+		if phase == "trickle" && !cool.IsZero() {
+			phase = "trickle, cooldown until " + cool.Format("15:04")
 		}
 		_ = e.St.Put("last-tick", fmt.Sprintf("%s %s %s phase=%s", stamp, head, usage, phase))
 		if phase == "trickle" && len(running) == 0 && err == nil {
@@ -419,10 +426,11 @@ func (e *Engine) trickle(ctx context.Context, p plan.Result, mode, effort string
 	for _, t := range e.Cfg.Rank(tasks, e.St.scores(), false) {
 		ready[t.ID] = !e.waiting(ctx, t.ID)
 	}
-	var lines []string
+	var lines, ids []string
 	for _, t := range tasks {
 		if ready[t.ID] && len(lines) < 25 {
 			lines = append(lines, fmt.Sprintf("%s · %s · %s", t.ID, t.Prio, t.Title))
+			ids = append(ids, t.ID)
 		}
 	}
 	if len(lines) == 0 {
@@ -430,8 +438,55 @@ func (e *Engine) trickle(ctx context.Context, p plan.Result, mode, effort string
 		return
 	}
 	e.St.Log("trickle u5=%s mode=%s → one atomic item", num(p.U5), mode)
+	_ = e.St.Put("runs/trickle.queue", strings.Join(ids, " "))
 	e.spawn(ctx, RoleTrickle, RoleTrickle, PromptData{Mode: mode, Model: e.Cfg.modelFor(mode, effort), Effort: effort,
 		U5: num(p.U5), Queue: strings.Join(lines, "\n")})
+}
+
+const (
+	trickleIdle = 2 * time.Minute  // a trickle run shorter than this that finished no item found nothing to do
+	trickleCool = 15 * time.Minute // pause after the first such run; doubles with each further one
+)
+
+// trickleCool is the end of the running trickle cooldown (zero = none).
+func (e *Engine) trickleCool(now time.Time) time.Time {
+	if t := time.Unix(e.St.Int("trickle.cool", 0), 0); t.After(now) {
+		return t
+	}
+	return time.Time{}
+}
+
+func (e *Engine) clearTrickleCool() {
+	if e.St.Has("trickle.cool") || e.St.Has("trickle.idle") {
+		_ = e.St.Remove("trickle.cool", "trickle.idle")
+	}
+}
+
+// trickleEnded starts or doubles the cooldown after a run of length d that
+// did nothing; a run that worked clears it. Without it Ended's kick would
+// respawn the next idle run within a second.
+func (e *Engine) trickleEnded(ctx context.Context, d time.Duration) {
+	if d >= trickleIdle || e.trickleFinished(ctx) {
+		e.clearTrickleCool()
+		return
+	}
+	n := e.St.Int("trickle.idle", 0) + 1
+	pause := trickleCool << min(n-1, 5) // 15 min … 8 h: longer than any 5h window
+	until := e.St.Now().Add(pause)
+	_ = e.St.Put("trickle.idle", n)
+	_ = e.St.Put("trickle.cool", until.Unix())
+	e.St.Log("trickle ended after %ds without a finished item (%d in a row) → cooldown %d min, until %s",
+		int(d.Seconds()), n, int(pause.Minutes()), until.Format("15:04"))
+}
+
+// trickleFinished reports whether an item offered to the newest trickle run
+// is closed now.
+func (e *Engine) trickleFinished(ctx context.Context) bool {
+	offered := strings.Fields(e.St.Get("runs/trickle.queue"))
+	tasks, err := e.Tasks.List(ctx)
+	return err == nil && slices.ContainsFunc(tasks, func(t Task) bool {
+		return slices.Contains(offered, t.ID) && (t.Status == "done" || t.Status == "blocked" || t.Status == "dropped")
+	})
 }
 
 // Ended records the end of a worker run (systemd ExecStopPost). Two runs in a
@@ -450,6 +505,9 @@ func (e *Engine) Ended(ctx context.Context, id, result string) error {
 			e.St.Log("short run %s (%ds, %s) left the task %s: not a failure", id, d, result, st)
 			fast = false
 		}
+	}
+	if id == RoleTrickle && !e.St.Has("hold") {
+		e.trickleEnded(ctx, time.Duration(d)*time.Second)
 	}
 	switch {
 	case e.St.Has("hold"):

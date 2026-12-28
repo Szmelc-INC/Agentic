@@ -85,6 +85,8 @@ tripwire, not a sandbox: what a worker may do is decided by the permission setti
    This goes past the spawn stop on purpose; its own caps are: 88–95% (`spawn5`–`eco5`) `NORMAL`, medium effort,
    `models.normal` (in mode `ECO`: as below); 95–99.5% (`eco5`–`trickle_hold5`) `ECO`, low effort, `models.eco`.
    Usage from other sessions counts in the same window and can pass these limits with no worker running. `autopilot trickle off` skips this until the next reset.
+   A trickle run that ends within 2 min without closing an item starts a cooldown (15 min, doubling with every such run in a row);
+   a run that did work, the 5h reset or `autopilot trickle on` clears it.
 8. **Pace regulator** (every `limits.regulate_every_s`, 30 min; 0 = off): measures the 5h burn rate since its last
    sample, projects u5 at the 5h reset (`proj = u5 + rate·t5`) and compares it with the landing target
    `min(land5, u5 + (1 − u7) / ratio / t7 · min(t5, t7))`: as much of the 5h window as the rest of the 7d window needs,

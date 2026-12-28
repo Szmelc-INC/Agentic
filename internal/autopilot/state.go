@@ -17,6 +17,8 @@ import (
 //	stopped       exists = spawning paused by a human (or by 2 fast failures)
 //	hold          exists = budget hold: workers may only checkpoint
 //	trickle-off   exists = no trickle phase until the next 5h reset
+//	trickle.cool  epoch until which no trickle worker starts (the last ones found nothing to do)
+//	trickle.idle  such runs in a row; both are cleared at the 5h reset
 //	mode, max     overrides of config mode / max_workers
 //	until         epoch after which the timer disables itself
 //	rank.for      5h reset epoch the ranker already ran for ("pending" = window not open yet)
@@ -28,7 +30,8 @@ import (
 //	loops.jsonl   one LoopRecord per feedback loop step, see loops.go
 //	loops-off     exists = kill switch: loops log but do not actuate (guards stay)
 //	runs/ID       finished runs of a task; ID.start epoch, ID.eff effort of the
-//	              newest run, ID.effort escalation override, ID.wait parked on unit
+//	              newest run, ID.effort escalation override, ID.wait parked on unit;
+//	              trickle.queue items offered to the newest trickle run
 //	wrapi/        the WrAPI lane, see wrapi.go
 //	autopilot.log
 type State struct {
