@@ -568,6 +568,11 @@ func list(v string, ok func(string) bool, what string) (string, error) {
 }
 
 func (s *tasksScreen) prompt(label, value string, then func(string) (*taskAct, error)) {
+	s.ask = &taskAsk{label: label, in: newPrompt(value), then: then}
+}
+
+// newPrompt is a focused one-line input for a tab's own prompt.
+func newPrompt(value string) textinput.Model {
 	in := textinput.New()
 	in.Prompt = ""
 	in.CharLimit = 2000
@@ -575,7 +580,7 @@ func (s *tasksScreen) prompt(label, value string, then func(string) (*taskAct, e
 	in.CursorEnd()
 	in.Cursor.SetMode(cursor.CursorStatic) // no blink ticks while the tab waits for text
 	in.Focus()
-	s.ask = &taskAsk{label: label, in: in, then: then}
+	return in
 }
 
 func (s *tasksScreen) action(k string, r taskRow) tea.Cmd {

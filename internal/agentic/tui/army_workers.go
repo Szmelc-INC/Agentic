@@ -16,16 +16,17 @@ const (
 	avProviders = iota
 	avRoster
 	avQuota
+	avPlan
 	avEvents
 	avCount
 )
 
-var armyViews = [avCount]string{"Providers", "Roster", "Quota", "Events"}
+var armyViews = [avCount]string{"Providers", "Roster", "Quota", "Plan", "Events"}
 
 // armyWorkers holds the ARMY tab's views of the worker roster and the shared
-// quota ledger (the one `army take` writes, not the provider ledger). It
-// draws with the renderers of `army tui` and reads files only while one of
-// these views is on screen.
+// quota ledger (the one `army take` writes, not the provider ledger), and the
+// job planner (army_plan.go). It draws with the renderers of `army tui` and
+// reads files only while one of these views is on screen.
 type armyWorkers struct {
 	view   int
 	active bool
@@ -35,6 +36,7 @@ type armyWorkers struct {
 	all    bool
 	data   *armyLoadMsg      // nil until the first load landed
 	cards  map[string]string // rendered worker cards, dropped on every load
+	armyPlan
 }
 
 // armyLoadMsg is one read of the config, roster, quota ledger and events.
@@ -64,7 +66,7 @@ func readArmy() tea.Msg {
 }
 
 func (v *armyWorkers) load() tea.Cmd {
-	if !v.active || v.view == avProviders {
+	if !v.active || v.view == avProviders || v.view == avPlan {
 		return nil
 	}
 	return readArmy
@@ -79,6 +81,8 @@ func (v *armyWorkers) key(k string) tea.Cmd {
 		return v.show(v.view + avCount - 1)
 	case "right", "]", "l":
 		return v.show(v.view + 1)
+	case "p":
+		v.openAsk()
 	case "a":
 		v.all = !v.all
 	case "up", "k":
@@ -130,6 +134,8 @@ func (v *armyWorkers) strip(s ui.Styles) string {
 func (v *armyWorkers) render(s ui.Styles, filter string, w, h int) string {
 	v.page = h
 	switch {
+	case v.view == avPlan: // needs neither the loaded files nor a healthy roster
+		return v.planView(s, w, h)
 	case v.data == nil:
 		return s.Dim.Render("loading…")
 	case v.data.st == nil:
