@@ -33,6 +33,7 @@ on PATH can be a one-line shim `exec agentic army "$@"`. Its ledger view was `ar
 | `army quota [WORKER] [--all]` | the quota ledger: used / limit per key, bucket and limit; resets; closed buckets |
 | `army events [WORKER] [--op OP] [-n N]` | the append-only event log: take, deny, free, mark, reset |
 | `army reset WORKER[/KEY] [BUCKET] --yes` | forget quota ledger entries |
+| `army scan [PATH…] [--dry-run\|--yes\|--show] [--all]` | deep discovery on whole disks: AI tools, harness configs, models, session stores, key names; asks first (see [Disk scan](#disk-scan)) |
 | `army preflight` | free checks: ledger lock, roster, optional gemini-ledger import, Ollama loaded models, WRAPI |
 | `army config [path\|show\|init]` | effective config; `init` writes a commented starter (never overwrites) |
 | `army tui` | live view: roster, quota ledger (5 s refresh), plan, events (all four are also views of the ARMY tab of `agentic tui`); `--render --size 120x36 --keys tab` prints one frame |
@@ -65,6 +66,28 @@ Files (unchanged from the standalone tool, so scripts keep working):
   replaces it whole, `disabled = true` drops it, new names are added. The built-in roster is generic (one key per
   API worker, source tags `M` measured, `429` provider error, `DOC` docs, `C` computed, `?` unknown); real key ids,
   accounts and private notes belong in the overlay.
+
+## Disk scan
+
+`agentic army scan` (and `s` on the ARMY tab) looks for AI things on every mounted local disk, or only below `PATH…`.
+
+- **Consent first.** It lists the disks with an estimated time and starts only after a typed `y` (`--yes` on the
+  command line; a pipe is no consent). In the TUI `space` takes a disk off. Opening the view, `r` and the periodic
+  refresh never scan. `--dry-run` prints the list, `--show` the cached results.
+- **Estimate**: the time of the last complete scan of that disk, else file count (or, on btrfs, used space) times a
+  rule-of-thumb rate for SSD or HDD. The first number is rough.
+- **Finds**: executables and AppImages of known agents and model runtimes, harness config directories (the registry of
+  `agentic harness`), GGUF and safetensors files from 1 MiB (shards joined), Hugging Face cache repos, Ollama
+  manifests, session stores with their session counts, and keys.
+- **Keys are names only**: variables in `.env*`, `*.env`, `.envrc` and shell startup files that end in `_KEY`, `_TOKEN` or
+  `_SECRET` or that a provider reads. Values are never stored or shown. Credential files (`auth.json`,
+  `.credentials.json`, …) are listed by path and never opened. Keys inside other config files are not looked for.
+- **Read-only and gentle**: one thread with nice 19 and idle I/O priority (idle I/O only matters with an I/O scheduler
+  that honours it, such as BFQ), no symlinks followed. `x` or Ctrl-C stops it; quitting the TUI stops it too.
+- **Left out**: `node_modules`, `.git`, `.ssh`, `.gnupg`, password stores, snapshots, container layers, `/boot`, network,
+  FUSE and memory filesystems. A mount or btrfs subvolume with a mount of its own is scanned only as that disk.
+- **Cache**: `$XDG_DATA_HOME/agentic/scan.json` (mode 0600), one result per disk, replaced only when the disk was read
+  completely; a stopped scan keeps the older results of the rest.
 
 ## Providers, env vars and what a probe costs
 
