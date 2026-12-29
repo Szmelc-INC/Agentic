@@ -96,8 +96,8 @@ func (e *Engine) localGate(ctx context.Context, record bool) gpugate.State {
 		_, _ = fmt.Sscan(f[3], &seen)
 	}
 	for _, m := range models {
-		if sameModel(m.Name, e.Cfg.Local.Model) {
-			continue
+		if sameModel(m.Name, e.Cfg.Local.Model) || strings.Contains(strings.ToLower(m.Name), "embed") {
+			continue // its own, or a small embedding model that is done in seconds (wrapi's memory search)
 		}
 		if m.Name != key || m.Expires != expires {
 			key, expires, moved = m.Name, m.Expires, now.Unix()

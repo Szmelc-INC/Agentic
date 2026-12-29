@@ -72,6 +72,13 @@ func TestLocalYieldOffOrUnknown(t *testing.T) {
 	if e.localGate(ctx, false).Open || e.St.Has("local/foreign") {
 		t.Error("a look must see the other model and write nothing")
 	}
+	e.Loaded = func(context.Context) ([]GPUModel, error) {
+		return []GPUModel{{Name: "qwen3-embedding:0.6b", Expires: "x"}}, nil
+	}
+	if !e.localGate(ctx, true).Open {
+		t.Error("yielded to an embedding model")
+	}
+	e.Loaded = func(context.Context) ([]GPUModel, error) { return []GPUModel{{Name: "other", Expires: "x"}}, nil }
 	e.Cfg.Local.Yield = "0"
 	if !e.localGate(ctx, true).Open {
 		t.Error(`yield "0" still yields`)

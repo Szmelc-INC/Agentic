@@ -344,7 +344,7 @@ with `"model": "workhorse:latest"` in `~/.config/wrapi/drivers/ollama-qwen.json`
   they never fall back to Claude while the gate is shut. A run interrupted by a reboot is resumed too.
 - **One model at a time**: ollama holds one model, so two programs with two models evict each other's on every turn and
   each waits for the other's answer plus a ~20 GB load. The lane gives way: while `ollama` `/api/ps` shows a model on the
-  GPU other than `local_lane.model`, the lane sees the gate as closed (`model:<name>`) and pauses. It resumes
+  GPU other than `local_lane.model` (small `*embed*` models aside), the lane sees the gate as closed (`model:<name>`) and pauses. It resumes
   `resume_after` later, once that model is gone or was not used for `yield` (default `10m`, `"0"` = never give way).
   Checked on every tick (~1 min). `model` must therefore be the tag the driver really asks for, else the lane gives way
   to itself. Other programs are not held back; benchmarks should run one at a time.
