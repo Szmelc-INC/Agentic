@@ -331,6 +331,14 @@ Defaults: `driver: "ollama-uncensored"` (`~/.config/wrapi/drivers/ollama-uncenso
 `resume_tries: 3`. **Never more than one local run**: keep `max`
 at 1 and run nothing else on the GPU beside the lane.
 
+Another model: set `driver` **and** `model` together. The driver file decides what runs; `model` is only the name shown
+in logs, briefs and the status. Example for a shared ollama tag (here `workhorse`, a Modelfile with its own `num_ctx`),
+with `"model": "workhorse:latest"` in `~/.config/wrapi/drivers/ollama-qwen.json` (a user file replaces the built-in):
+
+```json
+"local_lane": {"enabled": true, "driver": "ollama-qwen", "model": "workhorse:latest"}
+```
+
 - **Gate closed**: no new runs; running ones are stopped resumably (`wrapi agent stop`, row status `paused`, the task
   stays claimed and keeps its slot) and resumed with `wrapi agent resume RUN --bg` when it opens. Local tasks wait;
   they never fall back to Claude while the gate is shut. A run interrupted by a reboot is resumed too.
