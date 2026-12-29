@@ -1,6 +1,6 @@
 name: CI
 
-# Manual only: the local gh-nightly-ci timer dispatches it when main moved.
+# gh-nightly-ci: CI runs only by dispatch; a local daily timer starts it when the default branch moved.
 on:
   workflow_dispatch:
 
