@@ -83,8 +83,29 @@ func (e *Engine) tricklePhase(p plan.Result, running []string) bool {
 		!slices.ContainsFunc(running, func(u string) bool { return idOf(u) != RoleTrickle })
 }
 
+// expireTrickleOff ends `trickle off` at the 5h reset, hold or not. The first
+// tick with a live plan stamps the file with the reset time of its window, so
+// that low usage alone does not undo a switch made early in a window.
+func (e *Engine) expireTrickleOff(p plan.Result) {
+	if !e.St.Has("trickle-off") {
+		return
+	}
+	now := e.St.Now().Unix()
+	if reset := e.St.Int("trickle-off", 0); reset > 0 {
+		if now >= reset {
+			_ = e.St.Remove("trickle-off")
+			e.St.Log("trickle on again (5h reset)")
+		}
+		return
+	}
+	if notOpen := p.U5 <= 0 && p.M5 >= 299; !notOpen && strings.HasPrefix(p.Src, "live") {
+		_ = e.St.Put("trickle-off", now+int64(p.M5)*60)
+	}
+}
+
 // guard enforces the hold and kill limits; true = workers may spawn.
 func (e *Engine) guard(ctx context.Context, p plan.Result, running []string) bool {
+	e.expireTrickleOff(p)
 	l := e.Cfg.Limits
 	hold5, kill5 := l.Hold5, l.Kill5
 	trickle := e.tricklePhase(p, running)

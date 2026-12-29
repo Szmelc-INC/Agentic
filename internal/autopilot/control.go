@@ -68,7 +68,7 @@ func (e *Engine) SetTrickle(on bool) error {
 		return e.St.Remove("trickle-off", "trickle.cool", "trickle.idle")
 	}
 	e.St.Log("trickle off")
-	return e.St.Touch("trickle-off")
+	return e.St.Put("trickle-off", "") // no stamp yet, see expireTrickleOff
 }
 
 // SetUntil sets the auto-off time (zero = never).

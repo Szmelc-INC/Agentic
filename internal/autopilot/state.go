@@ -16,7 +16,7 @@ import (
 //	lock          flock(2) held during a tick
 //	stopped       exists = spawning paused by a human (or by 2 fast failures)
 //	hold          exists = budget hold: workers may only checkpoint
-//	trickle-off   exists = no trickle phase until the next 5h reset
+//	trickle-off   exists = no trickle phase until the next 5h reset (its epoch, once a tick stamped it)
 //	trickle.cool  epoch until which no trickle worker starts (the last ones found nothing to do)
 //	trickle.idle  such runs in a row; both are cleared at the 5h reset
 //	mode, max     overrides of config mode / max_workers
