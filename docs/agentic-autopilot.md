@@ -134,7 +134,7 @@ Two workers in a row that fail within 5 minutes stop the autopilot and send a no
 | `wrapi rate DRIVER METRIC SCORE [why]` | used by a verifying worker: rate a driver (−10..10) |
 | `wrapi clean ID`, `wrapi stop\|start`, `wrapi max [N]` | remove a reviewed task's lane dirs; pause/resume the lane; lane cap |
 | `local [status]`, `local sync`, `local clean ID`, `local stop\|start`, `local max [N]` | the local lane: gate, runs, queue; follow the gate now; dirs; spawning; cap |
-| `agentic gpu-gate [status\|wait\|watch\|override on\|off\|auto]` | the GPU quiet gate (see [below](#gpu-gate)) |
+| `agentic gpu-gate [status\|wait\|run -- CMD\|watch\|override on\|off\|auto]` | the GPU quiet gate and the lease on the GPU (see [below](#gpu-gate)) |
 | `tui [--refresh D]` (alias `control`) | `agentic tui` on the Autopilot tab: the same data live; keys p pause/resume, t tick, m mode, +/- cap, j/k + x stop a worker |
 | `view [budget\|workers\|queue\|log\|all] [--watch D]` | print one panel; `--watch` redraws it in place, clipped to the terminal (a tmux/ultui pane; `loop PANEL SECONDS` is the old spelling) |
 | `config [--init]`, `prompt NAME` | effective config, prompt templates |
@@ -310,8 +310,34 @@ detect the gate themselves (`source: live`), so a stopped watcher never opens it
 agentic gpu-gate                    # open (watcher, since 18:02:11) | closed game:312520 (watcher)
 agentic gpu-gate status -q && …     # exit 0 open, 1 closed
 agentic gpu-gate wait --timeout 1h  # block until open
+agentic gpu-gate run -- python3 benchmark.py   # wait for the gate and for the GPU, then have it alone
 systemctl --user enable --now agentic-gpu-gate.service
 ```
+
+### One GPU, one model
+
+Ollama holds one model of ~20 GB: two programs with two models evict each other's on every turn, and each waits for the
+other's answer plus a load. So whoever uses a model takes a **lease** on it first (`internal/gpulease`). Leases on the
+same model go together; others wait for each other, first come, first served.
+
+- **Benchmarks, scripts, anything that talks to ollama itself**: `agentic gpu-gate run [--model M] [--timeout D] [--name N]
+  -- CMD`. It waits until the gate is open and the GPU is free, runs CMD, passes its exit code on and gives the GPU back. By
+  default CMD has the whole GPU (another `num_ctx` reloads even the same model). `--model M` lets others use M too, and is
+  needed when CMD asks for M through WrAPI, whose server would else wait for CMD. The gate is looked at only at the
+  start: when it closes, the watcher unloads CMD's models as before.
+- **WrAPI** (`wrapi ask`, `wrapi agent`, chains, the local lane's runs): its server takes a lease for each request to a
+  driver with `api.gpu: true` and keeps it for 60 s after the answer, so a conversation does not lose its model between
+  two turns. A request waits for up to half of its timeout, then fails with `503` "gpu quiet"; `wrapi agent` tries again
+  within its `--patience`.
+- **Turns**: while another model is waited for, one model keeps the GPU for 4 min; then its next requests queue
+  behind the other's. A `run` is never cut short.
+- **The local lane** pauses while a lease that does not go with `local_lane.model` is held or waited for (`lease:<owner>`).
+- Programs without a lease (`ollama run` by hand, an agent CLI pointed at ollama) are not held back; the lane still gives way to
+  them, see below.
+
+`agentic gpu-gate` lists who holds and who waits. The contract, for other programs: `$XDG_RUNTIME_DIR/gpu-lease/` has per
+lease `<id>.lock`, locked with `flock` for as long as its owner lives, and `<id>.json` `{"model" ("" = the whole GPU),
+"owner", "pid", "since", "turn", "holding"}`; every look and change happens under a `flock` on the file `mutex` there.
 
 ## Local lane
 
@@ -342,12 +368,12 @@ with `"model": "workhorse:latest"` in `~/.config/wrapi/drivers/ollama-qwen.json`
 - **Gate closed**: no new runs; running ones are stopped resumably (`wrapi agent stop`, row status `paused`, the task
   stays claimed and keeps its slot) and resumed with `wrapi agent resume RUN --bg` when it opens. Local tasks wait;
   they never fall back to Claude while the gate is shut. A run interrupted by a reboot is resumed too.
-- **One model at a time**: ollama holds one model, so two programs with two models evict each other's on every turn and
-  each waits for the other's answer plus a ~20 GB load. The lane gives way: while `ollama` `/api/ps` shows a model on the
+- **One model at a time**: the lane gives way to every [lease](#one-gpu-one-model) on something else than its model, and
+  to programs that use another model without one: while `ollama` `/api/ps` shows a model on the
   GPU other than `local_lane.model` (small `*embed*` models aside), the lane sees the gate as closed (`model:<name>`) and pauses. It resumes
   `resume_after` later, once that model is gone or was not used for `yield` (default `10m`, `"0"` = never give way).
   Checked on every tick (~1 min). `model` must therefore be the tag the driver really asks for, else the lane gives way
-  to itself. Other programs are not held back; benchmarks should run one at a time.
+  to itself. `yield: "0"` turns off both.
 - **Self-heal** (the gate flaps: DND, games, `override`, `local stop/start`):
   - *Debounce*: pause at once on close; resume paused runs and start new ones only after the gate stayed open
     `resume_after` (default `60s`; the watcher's `since`, or the lane's own first-seen-open time for a live reading).

@@ -13,6 +13,7 @@ import (
 
 	"github.com/Szmelc-INC/Agentic/internal/autopilot"
 	"github.com/Szmelc-INC/Agentic/internal/gpugate"
+	"github.com/Szmelc-INC/Agentic/internal/gpulease"
 )
 
 func init() { Register(76, gpuGateCmd) }
@@ -32,9 +33,20 @@ func gpuGateCmd(e *Env) *cobra.Command {
 			return ExitError{Code: 1}
 		}
 		if e.JSON {
-			return e.PrintJSON(g)
+			return e.PrintJSON(struct {
+				gpugate.State
+				Leases []gpulease.Entry `json:"leases,omitempty"`
+			}{g, gpulease.List(gpulease.Dir())})
 		}
-		return say(e, "GPU gate: %s", autopilot.RenderGate(e.St, g))
+		if err := say(e, "GPU gate: %s", autopilot.RenderGate(e.St, g)); err != nil {
+			return err
+		}
+		for _, l := range gpulease.List(gpulease.Dir()) {
+			if err := say(e, "  %s", l); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	cmd := &cobra.Command{
 		Use:     "gpu-gate",
@@ -48,16 +60,18 @@ func gpuGateCmd(e *Env) *cobra.Command {
 			"lane, takes ollama out of szmelc-router (live server only) and stops every loaded ollama model\n" +
 			"(again on every check while closed); on open it puts ollama back (if the gate took it out) and\n" +
 			"resumes the lane. Readers detect the gate themselves when the file is older than 10 s.\n" +
-			"Without a subcommand it prints the status (docs/agentic-autopilot.md, \"GPU gate\").",
+			"Programs that use a model take turns with a lease on the GPU: `run` holds one for a command.\n" +
+			"Without a subcommand it prints the status and the leases (docs/agentic-autopilot.md, \"GPU gate\").",
 		Example: "  agentic gpu-gate\n  agentic gpu-gate status -q && ollama run qwen3.8:27b\n  agentic gpu-gate wait --timeout 1h\n" +
+			"  agentic gpu-gate run -- python3 benchmark.py\n" +
 			"  agentic gpu-gate override off   # quiet until `override auto`",
 		Args: cobra.NoArgs,
 		RunE: status,
 	}
 	cmd.Flags().BoolVarP(&quiet, "quiet", "q", false, "print nothing; exit 0 when open, 1 when closed")
-	st := &cobra.Command{Use: "status", Short: "Open or closed, and why", Args: cobra.NoArgs, RunE: status}
+	st := &cobra.Command{Use: "status", Short: "Open or closed, and why; who uses the GPU", Args: cobra.NoArgs, RunE: status}
 	st.Flags().BoolVarP(&quiet, "quiet", "q", false, "print nothing; exit 0 when open, 1 when closed")
-	cmd.AddCommand(st, gateWait(e), gateWatch(e), gateOverride(e))
+	cmd.AddCommand(st, gateWait(e), gateRun(e), gateWatch(e), gateOverride(e))
 	return cmd
 }
 

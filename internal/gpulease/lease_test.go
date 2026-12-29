@@ -123,3 +123,12 @@ func TestOverdue(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSameModel(t *testing.T) {
+	if !SameModel("workhorse", "workhorse:latest") || SameModel("a/b:q4", "a/b:q6") || !SameModel("A/b:q4", "a/B:q4") {
+		t.Error("SameModel")
+	}
+	if (Entry{}).Fits("") || (Entry{}).Fits("a") || (Entry{Model: "a"}).Fits("") {
+		t.Error("the whole GPU goes with something")
+	}
+}

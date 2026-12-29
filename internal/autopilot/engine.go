@@ -9,6 +9,7 @@ import (
 
 	"github.com/Szmelc-INC/Agentic/internal/budget/plan"
 	"github.com/Szmelc-INC/Agentic/internal/gpugate"
+	"github.com/Szmelc-INC/Agentic/internal/gpulease"
 )
 
 // Engine makes the scheduling decisions; all effects go through the contracts.
@@ -24,7 +25,8 @@ type Engine struct {
 	Router RouterAPI                                 // the router lane; nil = off
 	Zcode  ZcodeAPI                                  // agent runs of zcode-kind lanes; nil = the lanes hold
 	Gate   func(context.Context) gpugate.State       // the GPU quiet gate; nil = closed
-	Loaded func(context.Context) ([]GPUModel, error) // models ollama holds on the GPU; nil = the lane never yields
+	Loaded func(context.Context) ([]GPUModel, error) // models ollama holds on the GPU; nil = the lane yields to leases only
+	Leases func() []gpulease.Entry                   // who uses or waits for the GPU; nil = nobody
 	Env    func(string) string                       // AP_MODE and AP_MAX beat the state files
 	Facts  func(time.Time) PaceFacts                 // measured ratio and promo for limits.auto_pace; nil = off
 }
