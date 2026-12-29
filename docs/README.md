@@ -15,6 +15,7 @@ Reference and planning documents that do not belong to one topic folder.
 | [agentic-doctrine.md](agentic-doctrine.md) | `doctrine show/install`: how an agent works, one text per harness; `wrapi` passthrough |
 | [agentic-harnesses.md](agentic-harnesses.md) | Supported harnesses, captured paths, `harness install` |
 | [centrala.md](centrala.md) | `centrala`/`hq`: central session launcher, workspaces, `perm` self-config, plugin |
+| [tts.md](tts.md) | `tts`: local text to speech, CLI, TUI and OpenAI-compatible server |
 | [claude-budget.md](claude-budget.md) | Usage windows and `claude-budget` (sources oauth/probe/snapshots, plan) |
 
 Topic docs live next to their topic: [agents](../agents/README.md), [providers](../providers/README.md),

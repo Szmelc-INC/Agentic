@@ -1,0 +1,17 @@
+# Speech server of `tts serve` (docs/tts.md): POST /v1/audio/speech on 127.0.0.1:8177.
+# Optional, `tts say` starts a server by itself: `systemctl --user enable --now tts.service`.
+[Unit]
+Description=tts: local OpenAI-compatible speech server
+Documentation=https://github.com/Szmelc-INC/Agentic/blob/main/docs/tts.md
+
+[Service]
+Type=simple
+# ffmpeg, and dunstctl for the GPU gate, must be found.
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/tts serve
+Restart=on-failure
+RestartSec=5
+Nice=5
+
+[Install]
+WantedBy=default.target
