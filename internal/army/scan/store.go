@@ -7,9 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"syscall"
 
 	"github.com/Szmelc-INC/Agentic/internal/army"
+	"github.com/Szmelc-INC/Agentic/internal/sys"
 )
 
 // Cache holds the last complete result of every root.
@@ -53,7 +53,7 @@ func Save(path string, r RootResult) error {
 		return err
 	}
 	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+	if err := sys.Lock(lock); err != nil {
 		return err
 	}
 	c, _ := Load(path) // an unreadable cache is only a cache: start over

@@ -6,7 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
+
+	"github.com/Szmelc-INC/Agentic/internal/sys"
 )
 
 // Open modes: where a resumed session runs. Auto = a new tmux window inside
@@ -136,7 +137,7 @@ func (o Opener) Command(s Session) (*exec.Cmd, string, error) {
 
 // Detach starts c in its own session so it outlives the caller, without waiting.
 func Detach(c *exec.Cmd) error {
-	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	sys.Detach(c)
 	c.Stdin, c.Stdout, c.Stderr = nil, nil, nil
 	if err := c.Start(); err != nil {
 		return err

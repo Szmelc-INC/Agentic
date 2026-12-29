@@ -13,12 +13,12 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"github.com/Szmelc-INC/Agentic/internal/sys"
 	"github.com/Szmelc-INC/Agentic/internal/tts"
 )
 
@@ -252,7 +252,7 @@ func stopCmd(e *Env) *cobra.Command {
 		Use: "stop", Short: "Stop the background server that `tts say` started", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			h, err := tts.NewClient(e.Cfg).Health(cmd.Context())
-			if errors.Is(err, syscall.ECONNREFUSED) {
+			if sys.Refused(err) {
 				fmt.Fprintln(e.Out, "no server runs")
 				return nil
 			}
@@ -262,7 +262,7 @@ func stopCmd(e *Env) *cobra.Command {
 			if h.PID <= 0 {
 				return errors.New("the server does not tell its process id")
 			}
-			if err := syscall.Kill(h.PID, syscall.SIGTERM); err != nil {
+			if err := sys.Terminate(h.PID); err != nil {
 				return err
 			}
 			fmt.Fprintln(e.Out, "stopped")

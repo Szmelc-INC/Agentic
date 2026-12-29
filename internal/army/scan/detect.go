@@ -10,12 +10,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"syscall"
 
 	"github.com/Szmelc-INC/Agentic/internal/agentsess"
 	"github.com/Szmelc-INC/Agentic/internal/army"
 	"github.com/Szmelc-INC/Agentic/internal/harness"
 	"github.com/Szmelc-INC/Agentic/internal/provider"
+	"github.com/Szmelc-INC/Agentic/internal/sys"
 )
 
 // scope is what a directory inherits from its parents.
@@ -284,7 +284,7 @@ func envFile(lower string) bool {
 
 // openRegular opens p for reading unless it became a link, pipe or device.
 func openRegular(p string) (*os.File, error) {
-	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(p, os.O_RDONLY|sys.NoFollow|sys.NonBlock, 0)
 	if err != nil {
 		return nil, err
 	}

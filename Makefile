@@ -17,7 +17,7 @@ ICONDIR = $(DESTDIR)$(PREFIX)/share/icons/hicolor
 # DESKTOP=1 makes `make install` also put shortcuts on the desktop.
 DESKTOP ?=
 
-.PHONY: build test vet fmt completions install desktop-shortcut clean
+.PHONY: build test vet cross fmt completions install desktop-shortcut clean
 
 build:
 	go build -trimpath -ldflags '$(LDFLAGS)' -o bin/ctp ./cmd/ctp
@@ -35,6 +35,13 @@ test: vet
 vet:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && echo "gofmt needed" && exit 1)
 	go vet ./...
+
+# One target per system (and one 32-bit) of a release, which skips what does not build with only a warning.
+CROSS ?= linux/arm64 linux/386 darwin/arm64 freebsd/amd64 windows/amd64
+cross:
+	@for t in $(CROSS); do \
+		echo "$$t"; CGO_ENABLED=0 GOOS=$${t%/*} GOARCH=$${t#*/} go build -o /dev/null ./cmd/... || exit 1; \
+	done
 
 fmt:
 	gofmt -w .

@@ -3,17 +3,16 @@ package tts
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/Szmelc-INC/Agentic/internal/gpugate"
+	"github.com/Szmelc-INC/Agentic/internal/sys"
 )
 
 // GPUBlocked says why the card is not ours right now, "" when it is free: the quiet gate is closed or
@@ -46,7 +45,7 @@ func ollamaBusy(ctx context.Context, base string) string {
 		return err.Error()
 	}
 	res, err := http.DefaultClient.Do(req)
-	if errors.Is(err, syscall.ECONNREFUSED) {
+	if sys.Refused(err) {
 		return "" // not running
 	}
 	if err != nil {
@@ -100,7 +99,10 @@ func lockGPU() (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if ok, err := sys.TryLock(f); err != nil {
+		f.Close()
+		return nil, fmt.Errorf("lock %s: %w", p, err)
+	} else if !ok {
 		f.Close()
 		return nil, fmt.Errorf("another tts server uses the GPU")
 	}

@@ -14,10 +14,10 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/Szmelc-INC/Agentic/internal/army/roster"
+	"github.com/Szmelc-INC/Agentic/internal/sys"
 )
 
 // Entry is the state of one limit of one bucket of one key.
@@ -105,10 +105,9 @@ func Update(path string, fn func(*State) ([]Event, error)) error {
 		return err
 	}
 	defer lf.Close()
-	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX); err != nil {
+	if err := sys.Lock(lf); err != nil {
 		return fmt.Errorf("lock %s: %w", path, err)
 	}
-	defer syscall.Flock(int(lf.Fd()), syscall.LOCK_UN) //nolint:errcheck
 
 	st, err := Read(path)
 	if err != nil {

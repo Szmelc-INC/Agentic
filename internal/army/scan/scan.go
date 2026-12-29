@@ -19,9 +19,10 @@ import (
 	"runtime"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"time"
 	"unicode"
+
+	"github.com/Szmelc-INC/Agentic/internal/sys"
 )
 
 // Item kinds, in display order.
@@ -120,11 +121,8 @@ func run(ctx context.Context, plan Plan, p *Progress, prio string, done func(Roo
 type fileID struct{ dev, ino uint64 }
 
 func idOf(fi os.FileInfo) (fileID, bool) {
-	st, ok := fi.Sys().(*syscall.Stat_t)
-	if !ok {
-		return fileID{}, false
-	}
-	return fileID{uint64(st.Dev), uint64(st.Ino)}, true //nolint:unconvert // types differ per OS
+	dev, ino, ok := sys.FileID(fi)
+	return fileID{dev, ino}, ok
 }
 
 type walker struct {
@@ -197,7 +195,7 @@ func (w *walker) walk(dir string, sc scope) error {
 		return err
 	}
 	w.p.dir.Store(&dir)
-	f, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_DIRECTORY|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(dir, os.O_RDONLY|sys.NoFollow|sys.Directory|sys.NonBlock, 0)
 	if err != nil {
 		w.denied()
 		return nil

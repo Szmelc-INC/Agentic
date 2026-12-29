@@ -10,8 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"sync"
-	"syscall"
 	"time"
+
+	"github.com/Szmelc-INC/Agentic/internal/sys"
 )
 
 // request is one line to worker.py.
@@ -53,7 +54,7 @@ func startWorker(argv []string, log io.Writer, load, quiet time.Duration, lock *
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Stderr = log
 	// Own group, so the kill also reaches helpers. If the server dies, the closed pipes end the worker.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	sys.OwnGroup(cmd)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return fail(err)
@@ -148,7 +149,7 @@ func (w *worker) kill(why string) {
 		w.mu.Lock()
 		w.why = why
 		w.mu.Unlock()
-		_ = syscall.Kill(-w.cmd.Process.Pid, syscall.SIGKILL)
+		_ = sys.KillGroup(w.cmd)
 		go func() {
 			_ = w.cmd.Wait()
 			if w.lock != nil {
