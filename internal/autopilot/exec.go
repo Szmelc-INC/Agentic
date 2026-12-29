@@ -17,6 +17,7 @@ import (
 
 	"github.com/Szmelc-INC/Agentic/internal/budget/plan"
 	"github.com/Szmelc-INC/Agentic/internal/gpugate"
+	"github.com/Szmelc-INC/Agentic/internal/gpulease"
 )
 
 // run executes a command; a failure carries the last line of its stderr.
@@ -507,6 +508,7 @@ func New(cfg Config) *Engine {
 			return gpugate.Current(ctx, gate, gpugate.StateDir(), gpugate.DefaultProbe(), time.Now())
 		},
 		Loaded: loadedModels,
+		Leases: func() []gpulease.Entry { return gpulease.List(gpulease.Dir()) },
 		Cfg:    cfg,
 		St:     State{Dir: cfg.StateDir, Now: time.Now},
 		Tasks:  SzTasks{Cmd: cfg.Commands.Tasks, By: cfg.Assignee},

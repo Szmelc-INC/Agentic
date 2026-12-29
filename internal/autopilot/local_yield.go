@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Szmelc-INC/Agentic/internal/gpugate"
+	"github.com/Szmelc-INC/Agentic/internal/gpulease"
 	"github.com/Szmelc-INC/Agentic/internal/provider/ollama"
 )
 
@@ -59,19 +60,23 @@ func loadedModels(ctx context.Context) ([]GPUModel, error) {
 	return out, nil
 }
 
-// sameModel compares ollama tags; no tag means :latest.
-func sameModel(a, b string) bool {
-	full := func(s string) string {
-		if !strings.Contains(s[strings.LastIndex(s, "/")+1:], ":") {
-			s += ":latest"
-		}
-		return strings.ToLower(s)
+// leasedAway is a lease on the GPU, held or waited for, that does not go with
+// the lane's model. The lane's own runs hold theirs through WrAPI's server.
+func (e *Engine) leasedAway() (gpulease.Entry, bool) {
+	if e.Leases == nil {
+		return gpulease.Entry{}, false
 	}
-	return full(a) == full(b)
+	for _, l := range e.Leases() {
+		if !l.Fits(e.Cfg.Local.Model) {
+			return l, true
+		}
+	}
+	return gpulease.Entry{}, false
 }
 
 // localGate is the GPU gate as the lane sees it: closed too while another
-// program's model is in use. Not in use = its expiry did not move for `yield`;
+// program holds or waits for a lease on the GPU for something else than the
+// lane's model, or uses another model without one. Not in use = its expiry did not move for `yield`;
 // a longer single answer looks idle, then the lane only queues behind it.
 // After it is gone the gate counts as open since it was last seen, so
 // resume_after debounces the lane as after a game. An ollama that does not
@@ -80,14 +85,27 @@ func sameModel(a, b string) bool {
 func (e *Engine) localGate(ctx context.Context, record bool) gpugate.State {
 	g := e.GateState(ctx)
 	yield := e.Cfg.Local.yieldAfter()
-	if !g.Open || e.Loaded == nil || yield <= 0 {
+	if !g.Open || yield <= 0 {
+		return g
+	}
+	now := e.St.Now()
+	if l, away := e.leasedAway(); away {
+		if record {
+			_ = e.St.Put("local/leased", now.Unix())
+		}
+		g.Open, g.Reason, g.Since = false, "lease:"+l.Owner, l.Since
+		return g
+	}
+	if last := time.Unix(e.St.Int("local/leased", 0), 0); last.After(g.Since) {
+		g.Since = last
+	}
+	if e.Loaded == nil {
 		return g
 	}
 	models, err := e.Loaded(ctx)
 	if err != nil {
 		return g
 	}
-	now := e.St.Now()
 	var key, expires string // the other model seen last
 	var moved, seen int64   // when its expiry last moved, when it last held the lane back
 	if f := strings.Fields(e.St.Get("local/foreign")); len(f) == 4 {
@@ -96,7 +114,7 @@ func (e *Engine) localGate(ctx context.Context, record bool) gpugate.State {
 		_, _ = fmt.Sscan(f[3], &seen)
 	}
 	for _, m := range models {
-		if sameModel(m.Name, e.Cfg.Local.Model) || strings.Contains(strings.ToLower(m.Name), "embed") {
+		if gpulease.SameModel(m.Name, e.Cfg.Local.Model) || strings.Contains(strings.ToLower(m.Name), "embed") {
 			continue // its own, or a small embedding model that is done in seconds (wrapi's memory search)
 		}
 		if m.Name != key || m.Expires != expires {

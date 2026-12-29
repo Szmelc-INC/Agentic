@@ -8,6 +8,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/Szmelc-INC/Agentic/internal/gpulease"
 )
 
 // Another program's model in use pauses the run; it resumes once that model
@@ -85,6 +87,43 @@ func TestLocalYieldOffOrUnknown(t *testing.T) {
 	}
 }
 
+// A lease on another model, held or only waited for, pauses the run at once;
+// one on the lane's model does not.
+func TestLocalYieldsToLease(t *testing.T) {
+	e, clk, _, l, _, _ := healEngine(t)
+	ctx := context.Background()
+	leases := []gpulease.Entry{{Model: e.Cfg.Local.Model, Owner: "wrapi ollama-qwen", Holding: true}}
+	e.Leases = func() []gpulease.Entry { return leases }
+	tick := func(d time.Duration) {
+		t.Helper()
+		clk.add(d)
+		if err := e.Tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tick(0)
+	if len(l.stops) != 0 {
+		t.Fatalf("yielded to a lease on its own model: %v", l.stops)
+	}
+	leases = append(leases, gpulease.Entry{Owner: "python3 ab.py", Since: clk.now()})
+	tick(time.Minute)
+	if v, err := e.LocalStatus(ctx); err != nil || v.Gate.Open || v.Gate.Reason != "lease:python3 ab.py" {
+		t.Fatalf("status %+v %v", v, err)
+	}
+	if !slices.Equal(l.stops, []string{"loc-1"}) || row(t, e, "loc-1").Status != "paused" {
+		t.Fatalf("lease waited for: stops %v row %+v", l.stops, row(t, e, "loc-1"))
+	}
+	leases = nil
+	tick(30 * time.Second)
+	if len(l.resumes) != 0 {
+		t.Fatal("not debounced")
+	}
+	tick(31 * time.Second)
+	if !slices.Equal(l.resumes, []string{"loc-1"}) {
+		t.Fatalf("lease gone: resumes %v", l.resumes)
+	}
+}
+
 func TestLoadedModels(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"models":[{"name":"cpu:1","size_vram":0},{"name":"a/b:q4","size_vram":5,"expires_at":"2026-12-29T17:55:58+01:00"}]}`))
@@ -94,8 +133,5 @@ func TestLoadedModels(t *testing.T) {
 	got, err := loadedModels(context.Background())
 	if err != nil || !slices.Equal(got, []GPUModel{{Name: "a/b:q4", Expires: "2026-12-29T17:55:58+01:00"}}) {
 		t.Fatalf("%+v %v", got, err)
-	}
-	if !sameModel("workhorse", "workhorse:latest") || sameModel("a/b:q4", "a/b:q6") || !sameModel("A/b:q4", "a/B:q4") {
-		t.Error("sameModel")
 	}
 }

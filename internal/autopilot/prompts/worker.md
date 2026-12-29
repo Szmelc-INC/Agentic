@@ -26,6 +26,8 @@ Mode {{.Mode}}, model {{.Model}}, your effort: {{.Effort}}. Effort is a default,
 6. Long jobs (more than ~10 min): never poll them. Start the job as its own unit
    (`systemd-run --user --unit=apjob-{{.ID}}-<slug> …`, log to a file), then `{{.Self}} wait {{.ID}} apjob-{{.ID}}-<slug>`,
    checkpoint and end your answer: you are resumed once the unit has finished.
+   Anything that uses a local model (benchmarks, scripts on ollama) goes through `agentic gpu-gate run -- CMD`: one GPU, one
+   model at a time. `wrapi` takes its turn by itself.
    Task tagged `verify`: a sandboxed WrAPI agent (or, tagged `via-local-done`, the local model) did it; its log names the
    output (out dir, or worktree + branch with uncommitted changes; local runs also progress.md). Review that, do not
    redo it: plain outputs → a quick plausibility and source check; a diff (`verify-diff`) → read it, build/test it,
