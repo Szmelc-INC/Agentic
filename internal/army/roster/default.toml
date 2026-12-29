@@ -26,18 +26,21 @@ notes = """
 
 [[worker]]
 name = "qwen27-local"
-title = "Local qwen3.8:27b (Ollama)"
+title = "Local workhorse = qwen3.8:27b (Ollama)"
 kind = "local"
 tier = "mass"
-window = 32768
+window = 65536
 output = 4096
 latency = 33.0
 ref_tokens = 12100
 quality = 0.5
 quality_n = 2
 private = true
-use = "Private bulk when gemma12 is busy; weaker on quotes."
+use = "Private bulk on the model already loaded (local lane, router); weaker on quotes than gemma12."
 notes = """
+- Ollama tag `workhorse` (`FROM qwen3.8:27b`, `num_ctx` 65536): the shared GPU tag; another model evicts it (11-73 s reload).
+- LOCAL-BENCH 2026-12-27: best strict score of 4 local models (90.3, another metric than `quality`), fastest wall time.
+- Refusals: `srchmnmichael/Qwen3.8-Uncensored:q4_K_M` (WrAPI driver `ollama-uncensored`).
 - 11K in + 1.1K out = 33 s; cold load 98 s [M].
 - L1: 1/2 passed, the failed one had 3/8 real quotes [M, small n].
 - `gpt-oss:20b` and `qwen4:35b` segfault on ollama-rocm 0.40.18 (SZTAB T-0045).
