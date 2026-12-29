@@ -11,7 +11,12 @@ else
 UNITDIR ?= $(PREFIX)/lib/systemd/user
 endif
 
-.PHONY: build test vet fmt completions install clean
+APPDIR  = $(DESTDIR)$(PREFIX)/share/applications
+ICONDIR = $(DESTDIR)$(PREFIX)/share/icons/hicolor
+# DESKTOP=1 makes `make install` also put shortcuts on the desktop.
+DESKTOP ?=
+
+.PHONY: build test vet fmt completions install desktop-shortcut clean
 
 build:
 	go build -trimpath -ldflags '$(LDFLAGS)' -o bin/ctp ./cmd/ctp
@@ -81,6 +86,24 @@ install: build completions
 		> $(DESTDIR)$(UNITDIR)/agentic-gpu-gate.service
 	mkdir -p $(DESTDIR)$(PREFIX)/share/agentic-101
 	cp -r harnesses/claude-code/plugins $(DESTDIR)$(PREFIX)/share/agentic-101/
+	install -d "$(APPDIR)"
+	@# Full path of the program: the PATH of a desktop session often lacks ~/.local/bin.
+	for a in agentic centrala; do \
+		sed -E "/^(Try)?Exec=/s,(=|\")$$a( |$$),\1$(PREFIX)/bin/$$a\2," packaging/desktop/szmelc-$$a.desktop > "$(APPDIR)/szmelc-$$a.desktop" || exit 1; \
+		install -Dm644 packaging/desktop/$$a.svg "$(ICONDIR)/scalable/apps/$$a.svg" || exit 1; \
+		for s in 256 128 64 32; do install -Dm644 packaging/desktop/$$a-$$s.png "$(ICONDIR)/$${s}x$$s/apps/$$a.png" || exit 1; done; \
+	done
+	@if [ "$(DESKTOP)" = 1 ]; then $(MAKE) --no-print-directory desktop-shortcut; fi
+
+# Copies the installed launchers to the desktop (also those of the Arch package).
+desktop-shortcut:
+	@dir=$$(xdg-user-dir DESKTOP 2>/dev/null); dir=$${dir:-$$HOME/Desktop}; \
+	for a in agentic centrala; do \
+		src=; for d in "$(APPDIR)" "$$HOME/.local/share/applications" /usr/share/applications; do \
+			[ -f "$$d/szmelc-$$a.desktop" ] && src="$$d/szmelc-$$a.desktop" && break; done; \
+		[ -n "$$src" ] || { echo "no launcher installed yet: run make install first" >&2; exit 1; }; \
+		install -Dm755 "$$src" "$$dir/szmelc-$$a.desktop" && echo "shortcut: $$dir/szmelc-$$a.desktop" || exit 1; \
+	done
 
 clean:
 	rm -rf bin completions

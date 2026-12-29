@@ -161,7 +161,15 @@ git clone https://github.com/Szmelc-INC/Agentic && cd Agentic/packaging/arch
 makepkg -si
 ```
 
-It installs `ctp` with its zsh/bash/fish completions, `statusbar-10k`, and the teleprompter mod under `/usr/share/agentic-101/`.
+It installs `agentic`, `centrala`, `ctp` and `claude-budget` with their zsh/bash/fish completions, `statusbar-10k`, menu entries with icons for Agentic and Centrala, and the teleprompter mod under `/usr/share/agentic-101/`.
+
+**From source**
+
+```sh
+make install PREFIX="$HOME/.local"             # programs, completions, icons, menu entries
+make install PREFIX="$HOME/.local" DESKTOP=1   # the same plus shortcuts on the desktop
+make desktop-shortcut                          # only the shortcuts, also for the Arch package
+```
 
 **Nix**
 

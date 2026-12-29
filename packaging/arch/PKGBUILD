@@ -87,6 +87,15 @@ package() {
   install -Dm644 "$srcdir/claude-budget-watch.service" -t "$pkgdir/usr/lib/systemd/user"
   install -d "$pkgdir/usr/share/agentic-101"
   cp -r --no-preserve=ownership harnesses/claude-code/plugins "$pkgdir/usr/share/agentic-101/"
+  # Menu launchers; Szmelc Core's per-user launchers have the same file names and override them.
+  install -Dm644 packaging/desktop/szmelc-{agentic,centrala}.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 packaging/desktop/{agentic,centrala}.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+  local a s
+  for a in agentic centrala; do
+    for s in 256 128 64 32; do
+      install -Dm644 "packaging/desktop/$a-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x$s/apps/$a.png"
+    done
+  done
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
   install -Dm644 harnesses/claude-code/statusbar/README.md "$pkgdir/usr/share/doc/$pkgname/statusbar.md"
