@@ -19,6 +19,9 @@ package autopilot
 // (--depth 0), so nothing of it leaves the machine. Retries stay on the same
 // driver (never a web site); after `attempts` runs Claude takes the task.
 //
+// One model at a time: another program's model in use on the GPU closes the
+// gate for the lane too (local_lane.yield, see local_yield.go).
+//
 // Self-heal (Sernik toggles DND, games and the lane often): pauses happen at
 // once, resumes and new starts only after the gate stayed open resume_after
 // (a flap churns nothing); resume keeps the run's context, never a restart. A
@@ -37,6 +40,7 @@ package autopilot
 // active paused done failed fastfail handed dropped), max, stopped, fastfail,
 // open-since (first pass that saw the gate open), and per run: resumed.<run>
 // (when last resumed), resumes.<run> (resumes not yet seen running), paused.<run> (when the lane paused it),
+// foreign (the other model seen last, its expiry, when that last moved),
 // seen/check/idle.<run> (stall clock: agent progress size, last look, open s).
 
 import (
@@ -118,7 +122,7 @@ func (e *Engine) LocalSync(ctx context.Context) error {
 	}
 	defer release()
 	tasks, _ := e.Tasks.List(ctx)
-	rows := e.localSync(ctx, e.runsAt("local"), e.GateState(ctx), tasks)
+	rows := e.localSync(ctx, e.runsAt("local"), e.localGate(ctx, true), tasks)
 	return e.saveRunsAt("local", rows)
 }
 
@@ -298,7 +302,7 @@ func (e *Engine) localTick(ctx context.Context, tasks []Task) {
 		return
 	}
 	defer release()
-	g := e.GateState(ctx)
+	g := e.localGate(ctx, true)
 	rows := e.localSync(ctx, e.runsAt("local"), g, tasks)
 	settled := e.localSettled(g)
 	ended := map[string]bool{}
@@ -620,7 +624,7 @@ func (e *Engine) localView(ctx context.Context, tasks []Task) *LocalView {
 		return nil
 	}
 	v := &LocalView{Enabled: e.localOn(), Stopped: e.St.Has("local/stopped"), Max: e.LocalMax(), Model: e.Cfg.Local.Model,
-		Gate: e.GateState(ctx), Runs: []LocalWorker{}, Queue: []Queued{}}
+		Gate: e.localGate(ctx, false), Runs: []LocalWorker{}, Queue: []Queued{}}
 	title := map[string]string{}
 	for _, t := range tasks {
 		title[t.ID] = t.Title

@@ -328,11 +328,11 @@ busy while the gate is open and tasks wait. Opt-in:
 Defaults: `driver: "ollama-uncensored"` (`~/.config/wrapi/drivers/ollama-uncensored.json`), `model:
 "srchmnmichael/Qwen3.8-Uncensored:q4_K_M"` (19 GB; one tag for everything: a swap to another 17–23 GB model is slow),
 `max: 1`, `timeout: 4h`, `attempts: 2`, `tags: ["via-local", "local"]`, `stall: "45m"`, `resume_after: "60s"`,
-`resume_tries: 3`. **Never more than one local run**: keep `max`
+`resume_tries: 3`, `yield: "10m"`. **Never more than one local run**: keep `max`
 at 1 and run nothing else on the GPU beside the lane.
 
-Another model: set `driver` **and** `model` together. The driver file decides what runs; `model` is only the name shown
-in logs, briefs and the status. Example for a shared ollama tag (here `workhorse`, a Modelfile with its own `num_ctx`),
+Another model: set `driver` **and** `model` together. The driver file decides what runs; `model` is the name shown
+in logs, briefs and the status, and the one model the lane does not give way to: keep both the same. Example for a shared ollama tag (here `workhorse`, a Modelfile with its own `num_ctx`),
 with `"model": "workhorse:latest"` in `~/.config/wrapi/drivers/ollama-qwen.json` (a user file replaces the built-in):
 
 ```json
@@ -342,6 +342,12 @@ with `"model": "workhorse:latest"` in `~/.config/wrapi/drivers/ollama-qwen.json`
 - **Gate closed**: no new runs; running ones are stopped resumably (`wrapi agent stop`, row status `paused`, the task
   stays claimed and keeps its slot) and resumed with `wrapi agent resume RUN --bg` when it opens. Local tasks wait;
   they never fall back to Claude while the gate is shut. A run interrupted by a reboot is resumed too.
+- **One model at a time**: ollama holds one model, so two programs with two models evict each other's on every turn and
+  each waits for the other's answer plus a ~20 GB load. The lane gives way: while `ollama` `/api/ps` shows a model on the
+  GPU other than `local_lane.model`, the lane sees the gate as closed (`model:<name>`) and pauses. It resumes
+  `resume_after` later, once that model is gone or was not used for `yield` (default `10m`, `"0"` = never give way).
+  Checked on every tick (~1 min). `model` must therefore be the tag the driver really asks for, else the lane gives way
+  to itself. Other programs are not held back; benchmarks should run one at a time.
 - **Self-heal** (the gate flaps: DND, games, `override`, `local stop/start`):
   - *Debounce*: pause at once on close; resume paused runs and start new ones only after the gate stayed open
     `resume_after` (default `60s`; the watcher's `since`, or the lane's own first-seen-open time for a live reading).
