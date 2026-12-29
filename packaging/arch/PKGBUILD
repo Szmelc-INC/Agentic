@@ -3,14 +3,17 @@ pkgname=agentic-101
 _repo=Agentic
 pkgver=0.4.0
 pkgrel=1
-pkgdesc="Agent tooling: agentic CLI/TUI, centrala session launcher, ctp teleprompter strip, claude-budget usage planner, statusbar-10k status line, teleprompter mod"
+pkgdesc="Agent tooling: agentic CLI/TUI, centrala session launcher, ctp teleprompter strip, claude-budget usage planner, tts local text to speech, statusbar-10k status line, teleprompter mod"
 arch=('x86_64' 'aarch64')
 url="https://github.com/Szmelc-INC/Agentic"
 license=('MIT')
 depends=('glibc' 'python')
 makedepends=('go' 'git')
-optdepends=('tmux: ctp split (strip on top of Claude)')
-provides=('agentic' 'centrala' 'ctp' 'statusbar-10k' 'claude-budget')
+optdepends=('tmux: ctp split (strip on top of Claude)'
+            'ffmpeg: tts (audio encoding)'
+            'uv: tts setup (speech engines)'
+            'mpv: tts say (playback)')
+provides=('agentic' 'centrala' 'ctp' 'statusbar-10k' 'claude-budget' 'tts')
 conflicts=('agentic-101-git' 'szajs-4-claude' 'ctp')
 replaces=('agentic-101-git' 'szajs-4-claude')
 source=("$_repo::git+$url.git")
@@ -46,6 +49,10 @@ build() {
   ./centrala completion zsh > _centrala
   ./centrala completion bash > centrala.bash
   ./centrala completion fish > centrala.fish
+  go build -ldflags "-linkmode=external -X github.com/Szmelc-INC/Agentic/internal/tts/cli.Version=$pkgver" -o tts ./cmd/tts
+  ./tts completion zsh > _tts
+  ./tts completion bash > tts.bash
+  ./tts completion fish > tts.fish
 }
 
 check() {
@@ -55,6 +62,7 @@ check() {
   go test ./...
   python -I harnesses/claude-code/statusbar/statusbar.py --self-test
   python -I -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" harnesses/claude-code/budget-hook/budget_hook.py
+  python -I internal/tts/worker.py --self-test
 }
 
 package() {
@@ -78,6 +86,12 @@ package() {
   install -Dm644 centrala.bash "$pkgdir/usr/share/bash-completion/completions/centrala"
   ln -s centrala "$pkgdir/usr/share/bash-completion/completions/hq"
   install -Dm644 centrala.fish "$pkgdir/usr/share/fish/vendor_completions.d/centrala.fish"
+  install -Dm755 tts "$pkgdir/usr/bin/tts"
+  install -Dm644 _tts "$pkgdir/usr/share/zsh/site-functions/_tts"
+  install -Dm644 tts.bash "$pkgdir/usr/share/bash-completion/completions/tts"
+  install -Dm644 tts.fish "$pkgdir/usr/share/fish/vendor_completions.d/tts.fish"
+  install -Dm644 packaging/systemd/tts.service -t "$pkgdir/usr/lib/systemd/user"
+  install -Dm644 docs/tts.md "$pkgdir/usr/share/doc/$pkgname/tts.md"
   install -Dm644 packaging/systemd/agentic-{backup,autopilot}.{service,timer} packaging/systemd/agentic-gpu-gate.service -t "$pkgdir/usr/lib/systemd/user"
   install -Dm644 -t "$pkgdir/usr/share/doc/agentic" docs/ROADMAP.md docs/agentic-*.md
   install -Dm644 harnesses/claude-code/budget-hook/budget_hook.py "$pkgdir/usr/lib/claude-budget/budget_hook.py"
@@ -88,10 +102,10 @@ package() {
   install -d "$pkgdir/usr/share/agentic-101"
   cp -r --no-preserve=ownership harnesses/claude-code/plugins "$pkgdir/usr/share/agentic-101/"
   # Menu launchers, named like Szmelc Core's per-user ones (szmelc-<program>), which then override them.
-  install -Dm644 packaging/desktop/szmelc-{agentic,centrala}.desktop -t "$pkgdir/usr/share/applications"
-  install -Dm644 packaging/desktop/{agentic,centrala}.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+  install -Dm644 packaging/desktop/szmelc-{agentic,centrala,tts}.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 packaging/desktop/{agentic,centrala,tts}.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
   local a s
-  for a in agentic centrala; do
+  for a in agentic centrala tts; do
     for s in 256 128 64 32; do
       install -Dm644 "packaging/desktop/$a-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x$s/apps/$a.png"
     done

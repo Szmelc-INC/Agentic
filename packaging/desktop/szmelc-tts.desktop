@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=TTS
+GenericName=Text to speech
+Comment=Type a text and hear it, spoken by a model on this machine
+Exec=sh -c "tts || { echo; echo 'Press Enter to close'; read _; }"
+TryExec=tts
+Icon=tts
+Terminal=true
+Categories=AudioVideo;Audio;ConsoleOnly;X-Szmelc;
+Keywords=szmelc;speech;voice;mowa;lektor;
+StartupNotify=false

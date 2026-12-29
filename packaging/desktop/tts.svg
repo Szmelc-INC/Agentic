@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>TTS</title>
+  <rect width="256" height="256" rx="32" fill="#105c5c"/>
+  <circle cx="128" cy="128" r="92" fill="#0b0b0b"/>
+  <path d="M68 106h24l34-30v104l-34-30H68z" fill="#fff" stroke="#fff" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M148 104a34 34 0 0 1 0 48" fill="none" stroke="#7fffd4" stroke-width="14" stroke-linecap="round"/>
+  <path d="M170 82a65 65 0 0 1 0 92" fill="none" stroke="#c0c0c0" stroke-width="14" stroke-linecap="round"/>
+</svg>

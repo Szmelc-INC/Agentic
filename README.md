@@ -18,7 +18,7 @@ tested on a real daily setup.
 | [`providers/`](providers) | Model providers (cloud, free tiers, local): limits, costs, quirks |
 | [`harnesses/`](harnesses) | Agent CLIs and their add-ons, starting with [`claude-code/`](harnesses/claude-code) |
 | [`lab/`](lab) | Merged from AI-Lab: `ai-agents/`, `jimmy/`, `voice-clone/` |
-| [`cmd/`](cmd), [`internal/`](internal) | Go programs (one module): `agentic`, `centrala`, `ctp`, `claude-budget` |
+| [`cmd/`](cmd), [`internal/`](internal) | Go programs (one module): `agentic`, `centrala`, `ctp`, `claude-budget`, `tts` |
 | [`scripts/`](scripts) | Small standalone helpers |
 | [`docs/`](docs) | Roadmap and design notes |
 
@@ -34,6 +34,7 @@ Full map: [INDEX.md](INDEX.md).
 | **centrala** (`hq`) | Central Claude Code sessions: any mission from anywhere, one workspace each, sticky `cd`, alias-free shell, and `centrala perm` for the agent to tune its own session (live, logged, undoable, guardrailed); plugin with mission context + `/centrala:perm` | [`cmd/centrala`](cmd/centrala), [`docs/centrala.md`](docs/centrala.md) |
 | **szmelc-identity** | Who a Szmelc agent is, for Claude Code: `SOUL.md` and `MORALITY.md` at the start of every session (Skajnet), the rest of the identity pack and the WRAPI tools as skills | [`harnesses/claude-code/plugins/szmelc-identity`](harnesses/claude-code/plugins/szmelc-identity) |
 | **claude-budget** | 5h / 7d usage budget: free usage endpoint or live probe, burn projection, alerts, a `plan` that sizes agents and effort, and `route`: who does a job now (Claude, a `szr` route, WRAPI) | [`cmd/claude-budget`](cmd/claude-budget), [`docs/claude-budget.md`](docs/claude-budget.md) |
+| **tts** | Local text to speech, Polish and English: `tts say`, a TUI and an OpenAI-compatible `/v1/audio/speech` server | [`cmd/tts`](cmd/tts), [`docs/tts.md`](docs/tts.md) |
 | **statusbar-10k** | Status line with 5h / 7d limits, reset times and live countdowns | [`harnesses/claude-code/statusbar`](harnesses/claude-code/statusbar) |
 
 > Formerly **Szajs-4-Claude**. Old links redirect.
@@ -161,7 +162,7 @@ git clone https://github.com/Szmelc-INC/Agentic && cd Agentic/packaging/arch
 makepkg -si
 ```
 
-It installs `agentic`, `centrala`, `ctp` and `claude-budget` with their zsh/bash/fish completions, `statusbar-10k`, menu entries with icons for Agentic and Centrala, and the teleprompter mod under `/usr/share/agentic-101/`.
+It installs `agentic`, `centrala`, `ctp`, `claude-budget` and `tts` with their zsh/bash/fish completions, `statusbar-10k`, menu entries with icons for Agentic, Centrala and TTS, and the teleprompter mod under `/usr/share/agentic-101/`.
 
 **From source**
 

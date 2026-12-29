@@ -1,5 +1,5 @@
 {
-  description = "Agentic: agentic (CLI/TUI), centrala (central session launcher), ctp (Claude teleprompter), claude-budget, statusbar-10k and a Claude Code mod";
+  description = "Agentic: agentic (CLI/TUI), centrala (central session launcher), ctp (Claude teleprompter), claude-budget, tts (local text to speech), statusbar-10k and a Claude Code mod";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -140,6 +140,39 @@
             mainProgram = "centrala";
           };
         };
+        tts = pkgs.buildGoModule {
+          pname = "tts";
+          inherit version vendorHash;
+          src = ./.;
+          subPackages = [ "cmd/tts" ];
+          env.CGO_ENABLED = 0;
+          ldflags = [ "-s" "-w" "-X github.com/Szmelc-INC/Agentic/internal/tts/cli.Version=${version}" ];
+          nativeBuildInputs = [ pkgs.installShellFiles pkgs.makeWrapper ];
+          postInstall = ''
+            installShellCompletion --cmd tts \
+              --bash <($out/bin/tts completion bash) \
+              --zsh <($out/bin/tts completion zsh) \
+              --fish <($out/bin/tts completion fish)
+            sed "s|/usr/bin/tts|$out/bin/tts|" packaging/systemd/tts.service > tts.service
+            install -Dm644 tts.service -t $out/lib/systemd/user
+            install -Dm644 docs/tts.md -t $out/share/doc/tts
+            install -Dm644 packaging/desktop/szmelc-tts.desktop -t $out/share/applications
+            install -Dm644 packaging/desktop/tts.svg -t $out/share/icons/hicolor/scalable/apps
+            for s in 256 128 64 32; do
+              install -Dm644 packaging/desktop/tts-$s.png $out/share/icons/hicolor/''${s}x$s/apps/tts.png
+            done
+            install -Dm644 LICENSE $out/share/licenses/tts/LICENSE
+          '';
+          postFixup = ''
+            wrapProgram $out/bin/tts --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.ffmpeg pkgs.uv pkgs.mpv ]}
+          '';
+          meta = {
+            description = "Local text to speech, Polish and English: CLI, TUI and an OpenAI-compatible server";
+            homepage = "https://github.com/Szmelc-INC/Agentic";
+            license = pkgs.lib.licenses.mit;
+            mainProgram = "tts";
+          };
+        };
         default = ctp;
       });
 
@@ -155,6 +188,10 @@
         centrala = {
           type = "app";
           program = "${self.packages.${pkgs.stdenv.hostPlatform.system}.centrala}/bin/centrala";
+        };
+        tts = {
+          type = "app";
+          program = "${self.packages.${pkgs.stdenv.hostPlatform.system}.tts}/bin/tts";
         };
         claude-budget = {
           type = "app";
