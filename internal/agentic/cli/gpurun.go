@@ -30,7 +30,8 @@ func gateRun(e *Env) *cobra.Command {
 			"the gate is open and nobody else uses the GPU, holds the lease on it while CMD runs, and exits with\n" +
 			"CMD's code. The local lane pauses meanwhile and WrAPI's GPU drivers wait or answer \"gpu quiet\".\n" +
 			"With --model others may use the same model at the same time: needed when CMD itself asks for it\n" +
-			"through WrAPI (`wrapi agent run --driver ollama-…`), whose server would otherwise wait for CMD.\n" +
+			"through WrAPI (`wrapi agent run --driver ollama-…`), whose server would otherwise wait for CMD;\n" +
+			"M is then the api.model of that driver in its driver file, not its id.\n" +
 			"The gate is checked only at the start: on close its watcher still unloads CMD's models.",
 		Example: "  agentic gpu-gate run -- python3 ab.py run -o out.jsonl -m qwen3.8:27b\n" +
 			"  agentic gpu-gate run --model qwen3.8:27b --timeout 1h -- ollama run qwen3.8:27b 'hi'",
@@ -125,7 +126,7 @@ func waitGPU(ctx context.Context, e *Env, model, name string, timeout time.Durat
 				break
 			}
 		}
-		l, err := gpulease.Acquire(ctx, gpulease.Dir(), model, name)
+		l, err := gpulease.Acquire(ctx, gpulease.Dir(), gpulease.Entry{Model: model, Owner: name, Fixed: true})
 		if err != nil {
 			return nil, ExitError{Code: 1, Err: fmt.Errorf("gpu-gate run: %w", err)}
 		}

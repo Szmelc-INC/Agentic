@@ -46,7 +46,7 @@ func TestGateRun(t *testing.T) {
 		t.Errorf("no such command: exit %d", got)
 	}
 
-	l, err := gpulease.Acquire(t.Context(), gpulease.Dir(), "a", "test")
+	l, err := gpulease.Acquire(t.Context(), gpulease.Dir(), gpulease.Entry{Model: "a", Owner: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}

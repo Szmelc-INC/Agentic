@@ -323,7 +323,8 @@ same model go together; others wait for each other, first come, first served.
 - **Benchmarks, scripts, anything that talks to ollama itself**: `agentic gpu-gate run [--model M] [--timeout D] [--name N]
   -- CMD`. It waits until the gate is open and the GPU is free, runs CMD, passes its exit code on and gives the GPU back. By
   default CMD has the whole GPU (another `num_ctx` reloads even the same model). `--model M` lets others use M too, and is
-  needed when CMD asks for M through WrAPI, whose server would else wait for CMD. The gate is looked at only at the
+  needed when CMD asks for M through WrAPI, whose server would else wait for CMD; M is then the driver's `api.model`
+  (`workhorse:latest`, say), not its id. The gate is looked at only at the
   start: when it closes, the watcher unloads CMD's models as before.
 - **WrAPI** (`wrapi ask`, `wrapi agent`, chains, the local lane's runs): its server takes a lease for each request to a
   driver with `api.gpu: true` and keeps it for 60 s after the answer, so a conversation does not lose its model between
@@ -337,7 +338,7 @@ same model go together; others wait for each other, first come, first served.
 
 `agentic gpu-gate` lists who holds and who waits. The contract, for other programs: `$XDG_RUNTIME_DIR/gpu-lease/` has per
 lease `<id>.lock`, locked with `flock` for as long as its owner lives, and `<id>.json` `{"model" ("" = the whole GPU),
-"owner", "pid", "since", "turn", "holding"}`; every look and change happens under a `flock` on the file `mutex` there.
+"owner", "pid", "since", "turn", "holding", "fixed" (never gives way, so leases on its model never queue)}`; every look and change happens under a `flock` on the file `mutex` there.
 
 ## Local lane
 
