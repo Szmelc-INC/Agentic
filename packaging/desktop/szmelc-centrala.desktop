@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Centrala
+GenericName=Claude Code session launcher
+Comment=Start a Claude Code session for any mission in its own workspace
+Exec=sh -c "centrala || { echo; echo 'Press Enter to close'; read _; }"
+TryExec=centrala
+Icon=centrala
+Terminal=true
+Categories=Development;ConsoleOnly;X-Szmelc;
+Keywords=szmelc;hq;ai;claude;mission;workspace;
+StartupNotify=false

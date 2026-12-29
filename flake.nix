@@ -97,6 +97,11 @@
             sed "s|/usr/bin/agentic|$out/bin/agentic|" packaging/systemd/agentic-gpu-gate.service \
               > agentic-gpu-gate.service
             install -Dm644 agentic-gpu-gate.service -t $out/lib/systemd/user
+            install -Dm644 packaging/desktop/szmelc-agentic.desktop -t $out/share/applications
+            install -Dm644 packaging/desktop/agentic.svg -t $out/share/icons/hicolor/scalable/apps
+            for s in 256 128 64 32; do
+              install -Dm644 packaging/desktop/agentic-$s.png $out/share/icons/hicolor/''${s}x$s/apps/agentic.png
+            done
             install -Dm644 LICENSE $out/share/licenses/agentic/LICENSE
           '';
           meta = {
@@ -121,6 +126,11 @@
               --zsh <($out/bin/centrala completion zsh) \
               --fish <($out/bin/centrala completion fish)
             install -Dm644 docs/centrala.md -t $out/share/doc/centrala
+            install -Dm644 packaging/desktop/szmelc-centrala.desktop -t $out/share/applications
+            install -Dm644 packaging/desktop/centrala.svg -t $out/share/icons/hicolor/scalable/apps
+            for s in 256 128 64 32; do
+              install -Dm644 packaging/desktop/centrala-$s.png $out/share/icons/hicolor/''${s}x$s/apps/centrala.png
+            done
             install -Dm644 LICENSE $out/share/licenses/centrala/LICENSE
           '';
           meta = {

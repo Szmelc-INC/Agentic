@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Agentic
+GenericName=AI agent dashboard
+Comment=Find, run and manage AI agents, providers, sessions and their limits
+Exec=agentic tui
+TryExec=agentic
+Icon=agentic
+Terminal=true
+Categories=Development;ConsoleOnly;X-Szmelc;
+Keywords=szmelc;ai;agent;claude;autopilot;
+StartupNotify=false
