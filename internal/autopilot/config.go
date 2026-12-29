@@ -134,6 +134,10 @@ type Local struct {
 	Stall       string `json:"stall"`
 	ResumeAfter string `json:"resume_after"`
 	ResumeTries int    `json:"resume_tries"`
+	// Yield: ollama holds one model at a time, so while another program's model
+	// (any but Model) is on the GPU the lane acts as if the gate were closed,
+	// until that model was not used for this long or is gone ("0" = off).
+	Yield string `json:"yield"`
 }
 
 // Wrapi is the WrAPI lane: queue tasks with one of Tags (and the roles in
@@ -205,7 +209,7 @@ func DefaultConfig() Config {
 		Local: Local{Enabled: false, Tags: []string{"via-local", "local"}, Private: true, Harness: "wrapi", Cmd: "wrapi",
 			Driver: "ollama-uncensored", Model: "srchmnmichael/Qwen3.8-Uncensored:q4_K_M", Steps: 0, Timeout: "4h", Patience: "10m",
 			Max: 1, Attempts: 2, Assignee: "local",
-			Stall: "45m", ResumeAfter: "60s", ResumeTries: 3,
+			Stall: "45m", ResumeAfter: "60s", ResumeTries: 3, Yield: "10m",
 			Onboard:  filepath.Join(xdg("XDG_CONFIG_HOME", ".config"), "agentic", "local", "ONBOARD.md"),
 			OutDir:   filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "local-lane", "out"),
 			Worktree: filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "local-lane", "wt")},
@@ -366,6 +370,9 @@ func (w Wrapi) check() error {
 // stallS is Stall in seconds (0 = no stall watchdog).
 func (l Local) stallS() int64 { d, _ := time.ParseDuration(l.Stall); return int64(d / time.Second) }
 
+// yieldAfter is Yield (bad or empty = 0: never yield).
+func (l Local) yieldAfter() time.Duration { d, _ := time.ParseDuration(l.Yield); return d }
+
 // resumeAfter is ResumeAfter (bad or empty = 0: no debounce).
 func (l Local) resumeAfter() time.Duration { d, _ := time.ParseDuration(l.ResumeAfter); return d }
 
@@ -373,7 +380,7 @@ func (l Local) check() error {
 	if !l.Enabled {
 		return nil
 	}
-	for _, d := range []string{l.Timeout, l.Patience, l.Stall, l.ResumeAfter} {
+	for _, d := range []string{l.Timeout, l.Patience, l.Stall, l.ResumeAfter, l.Yield} {
 		if _, err := time.ParseDuration(d); err != nil {
 			return fmt.Errorf("autopilot config: local_lane timeout/patience/stall/resume_after: %w", err)
 		}

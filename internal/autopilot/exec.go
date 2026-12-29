@@ -506,6 +506,7 @@ func New(cfg Config) *Engine {
 		Gate: func(ctx context.Context) gpugate.State {
 			return gpugate.Current(ctx, gate, gpugate.StateDir(), gpugate.DefaultProbe(), time.Now())
 		},
+		Loaded: loadedModels,
 		Cfg:    cfg,
 		St:     State{Dir: cfg.StateDir, Now: time.Now},
 		Tasks:  SzTasks{Cmd: cfg.Commands.Tasks, By: cfg.Assignee},
