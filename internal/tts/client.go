@@ -11,8 +11,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"syscall"
 	"time"
+
+	"github.com/Szmelc-INC/Agentic/internal/sys"
 )
 
 // Client talks to a tts server.
@@ -96,7 +97,7 @@ func (c Client) Speak(ctx context.Context, q Speech) (*http.Response, error) {
 // Ensure starts `tts serve` in the background when nothing listens yet. It ends itself when unused.
 func (c Client) Ensure(ctx context.Context) error {
 	_, err := c.Health(ctx)
-	if err == nil || !errors.Is(err, syscall.ECONNREFUSED) {
+	if err == nil || !sys.Refused(err) {
 		return err
 	}
 	exe, err := os.Executable()
@@ -114,7 +115,7 @@ func (c Client) Ensure(ctx context.Context) error {
 	defer f.Close()
 	cmd := exec.Command(exe, "serve", "--exit-idle", "1h")
 	cmd.Stdout, cmd.Stderr = f, f
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	sys.Detach(cmd)
 	if err := cmd.Start(); err != nil {
 		return err
 	}

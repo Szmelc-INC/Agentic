@@ -14,6 +14,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/Szmelc-INC/Agentic/internal/sys"
 )
 
 // Exe is the identity of the binary at start-up.
@@ -41,10 +43,8 @@ func Current() Exe {
 }
 
 func inode(fi os.FileInfo) uint64 {
-	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-		return st.Ino
-	}
-	return 0
+	_, ino, _ := sys.FileID(fi)
+	return ino
 }
 
 // Stale reports whether the file at Path is no longer the one we started from.

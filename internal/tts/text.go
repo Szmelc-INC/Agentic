@@ -131,7 +131,7 @@ func plYear(y int) string {
 // plDecimal reads "2,5" as "dwa przecinek pięć" and "0,05" as "zero przecinek zero pięć".
 func plDecimal(whole, frac string) (string, bool) {
 	w, err := strconv.Atoi(whole)
-	if err != nil || w >= 1_000_000_000_000 {
+	if err != nil || int64(w) >= 1_000_000_000_000 {
 		return "", false
 	}
 	s := plCardinal(w)

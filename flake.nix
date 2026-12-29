@@ -7,10 +7,10 @@
     let
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
-      version = "0.4.0";
+      version = "0.5.0";
       # One module, one vendor tree: both packages share the hash.
       # Recompute after changing go.mod/go.sum (no nix needed): see docs/claude-budget.md.
-      vendorHash = "sha256-rIAXf+3XDxk5X+rbp3CJyjkm6RYPMVnaFPmgbSksfb0=";
+      vendorHash = "sha256-NaU/VneqbpqlCfZ7UbG8F2bYPKacjssDeBRCdhj2pOE=";
     in
     {
       packages = forAll (pkgs: rec {

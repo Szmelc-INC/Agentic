@@ -13,10 +13,10 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/Szmelc-INC/Agentic/internal/provider"
+	"github.com/Szmelc-INC/Agentic/internal/sys"
 )
 
 // Timeout is the default per-probe HTTP timeout.
@@ -70,7 +70,7 @@ func IsRefused(err error) bool {
 	if err == nil {
 		return false
 	}
-	if errors.Is(err, syscall.ECONNREFUSED) {
+	if sys.Refused(err) {
 		return true
 	}
 	return strings.Contains(err.Error(), "connection refused")
@@ -87,7 +87,7 @@ func NetError(err error) string {
 		return "timeout"
 	case errors.Is(err, context.Canceled):
 		return "canceled"
-	case errors.Is(err, syscall.ECONNREFUSED):
+	case sys.Refused(err):
 		return "connection refused"
 	}
 	var ne net.Error
