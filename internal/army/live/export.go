@@ -195,7 +195,9 @@ func Collect(ctx context.Context, o Options) Doc {
 		wg        sync.WaitGroup
 	)
 	get := func(name string, into any, argv ...string) {
-		wg.Go(func() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
 			b, err := o.Run(ctx, argv...)
 			if err == nil {
 				err = json.Unmarshal(b, into)
@@ -205,7 +207,7 @@ func Collect(ctx context.Context, o Options) Doc {
 				d.SourceErrors[name] = clip(err.Error(), 200)
 				mu.Unlock()
 			}
-		})
+		}()
 	}
 	get("claude-budget", &plan, "claude-budget", "plan", "--json")
 	get("wrapi-rank", &ranks, "wrapi", "drivers", "--rank", "--json")

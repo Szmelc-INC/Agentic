@@ -21,6 +21,7 @@ title = "ZZ test worker"
 kind = "api"
 tier = "mass"
 window = 1000
+latency = 1.0
 keys = ["1", "2"]
 [[worker.buckets]]
 name = "bk"

@@ -273,12 +273,13 @@ tier = "mass"
 limits_unknown = true
 window = 16000
 output = 2000
-latency = 2.5
-ref_tokens = 14900
+latency = 18.0
+ref_tokens = 4700
 buckets = [{ name = "free", models = ["kilo-auto/free"] }]
 use = "Fast keyless bulk, not private. The free model behind it changes per call: bake off first."
 notes = """
-- 15K tokens in, short answer = **2.5 s**, lookup correct; tiny calls 0.8-1.5 s; 8 of 8 calls passed [M, small n]. Long answers take longer: not measured.
+- 15K tokens in, short answer = **2.5 s**, lookup correct; tiny calls 0.8-1.5 s; 8 of 8 calls passed [M, small n].
+- 2.5K tokens in + 2.0-2.5K out = 15, 18 and 26 s, 3 at once: output sets the time [M, n=3].
 - `kilo-auto/free` resolved to 3 different models in 6 calls [M]: quality varies, no quality figure.
 - Window = the largest prompt proven, not the models' maximum. No limit headers; the cap is unknown [?].
 """
