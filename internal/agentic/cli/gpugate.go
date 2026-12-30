@@ -71,7 +71,7 @@ func gpuGateCmd(e *Env) *cobra.Command {
 	cmd.Flags().BoolVarP(&quiet, "quiet", "q", false, "print nothing; exit 0 when open, 1 when closed")
 	st := &cobra.Command{Use: "status", Short: "Open or closed, and why; who uses the GPU", Args: cobra.NoArgs, RunE: status}
 	st.Flags().BoolVarP(&quiet, "quiet", "q", false, "print nothing; exit 0 when open, 1 when closed")
-	cmd.AddCommand(st, gateWait(e), gateRun(e), gateWatch(e), gateOverride(e))
+	cmd.AddCommand(st, gateWait(e), gateRun(e), gateHold(e), gateWatch(e), gateOverride(e))
 	return cmd
 }
 
