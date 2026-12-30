@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"os/signal"
 	"syscall"
 
 	"golang.org/x/sys/windows"
@@ -55,4 +56,19 @@ func Terminate(pid int) error {
 	}
 	defer p.Release() //nolint:errcheck
 	return p.Kill()
+}
+
+func execve(path string, argv, env []string) error {
+	// The child shares the console: Ctrl+C is its business and must not end the waiting parent.
+	// Notify, because Windows still ends a process that uses signal.Ignore.
+	c := make(chan os.Signal, 1)
+	signal.Notify(c, os.Interrupt)
+	cmd := &exec.Cmd{Path: path, Args: argv, Env: env, Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}
+	if err := cmd.Start(); err != nil {
+		signal.Stop(c)
+		return err
+	}
+	_ = cmd.Wait() // the exit code tells
+	os.Exit(cmd.ProcessState.ExitCode())
+	return nil
 }

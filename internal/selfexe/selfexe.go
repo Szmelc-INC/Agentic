@@ -9,7 +9,6 @@ package selfexe
 import (
 	"os"
 	"strings"
-	"syscall"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -65,9 +64,10 @@ func (e Exe) Stale() bool {
 }
 
 // Reexec replaces the process with the (new) binary at Path, same args and env.
-// Call it only after the TUI has quit and restored the terminal.
+// Call it only after the TUI has quit and restored the terminal. On Windows the
+// new build runs as a child instead (see sys.Exec).
 func (e Exe) Reexec() error {
-	return syscall.Exec(e.Path, os.Args, os.Environ())
+	return sys.Exec(e.Path, os.Args, os.Environ())
 }
 
 // CheckEvery is how often a wrapped program looks at its binary.
