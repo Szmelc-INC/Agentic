@@ -18,13 +18,15 @@ derived from session boards, and health. Everything is scriptable with `--json`.
 
 ## Workers, quota ledger and job sizing
 
-The former standalone `army` tool lives here too (`internal/army/{roster,quota,plan,config,cli,tui}`); `army`
+The former standalone `army` tool lives here too (`internal/army/{roster,live,quota,plan,config,cli,tui}`); `army`
 on PATH can be a one-line shim `exec agentic army "$@"`. Its ledger view was `army status`; here it is
 `army quota` (`status` probes providers).
 
 | Command | What it does |
 |---|---|
 | `army roster [--kind K] [--tier T] [--all] [--builtin]` | the workers (local models, API free tiers, guest web chats, agent CLIs): kind, tier, status, limits, window, latency, quality; `--builtin` prints the built-in TOML (start of an overlay) |
+| `army roster --sync` | look up the Ollama models on disk and cache them as workers (nothing is loaded) |
+| `army roster --export [--out DIR]` | `--sync`, then write `ROSTER.md` and `roster.json`: every free resource with its capacity per day, gaps and missing keys (see [Live roster](#live-roster)) |
 | `army show WORKER` | one worker's card: buckets, model aliases, limits with source tags, notes, script snippet |
 | `army plan PATH… [flags]` | size a bulk job: per worker the scarce unit, pack size, requests, quota days and ETA; recommends strong workers for the top items and the fastest good one for the mass |
 | `army take WORKER[/KEY] [BUCKET\|MODEL] [-n N] [-t TOKENS] [--wait]` | ask the quota ledger before a quota'd call: spends only if every limit of the bucket has room, picks the key with the most room, prints it |
@@ -65,7 +67,23 @@ Files (unchanged from the standalone tool, so scripts keep working):
 - roster overlay `$XDG_CONFIG_HOME/army/roster.toml` (`ARMY_ROSTER` / `--roster`): a worker with a built-in name
   replaces it whole, `disabled = true` drops it, new names are added. The built-in roster is generic (one key per
   API worker, source tags `M` measured, `429` provider error, `DOC` docs, `C` computed, `?` unknown); real key ids,
-  accounts and private notes belong in the overlay.
+  accounts and private notes belong in the overlay. `covers = ["ollama:TAG", "router:NAME", "wrapi:DRIVER"]` names the
+  live resources a worker stands for; a replacement without `covers` keeps the built-in list.
+- discovered workers `$XDG_STATE_HOME/army/discovered.json`, written only by `--sync` and `--export`; `plan` and `take`
+  just read it. A model covered by a built-in or overlay worker is left out. A damaged file counts as empty.
+
+### Live roster
+
+- **Ollama models** become workers named `ollama-<tag>`: private, window at most 32K tokens, latency guessed from the
+  file size (2 s per GiB for 12.1K tokens), quality unknown. They are `untested`, so the planner sizes one only when
+  named: `agentic army plan DIR --private --only ollama-llama3.2-3b`. After a benchmark, put measured numbers in the
+  overlay with `covers`. Models without the `completion` capability (embeddings) are listed but get no worker.
+- **szmelc-router providers** without an API row are built in, as probed without a key on 2026-12-30: `kilo` and
+  `pollinations` answer; the others need a key or do not work, and `plan` says why it skips them.
+- **Export** reads `claude-budget`, this roster, `wrapi`, `szmelc-router` and Ollama; it calls no model. A source that
+  fails is listed under *Source errors* and the rest is still written. Key ids are never written, only their number.
+  Directory: `--out`, `ARMY_ROSTER_DIR`, else `$XDG_DATA_HOME/wrapi-army`. `ARMY_LOCAL_HOURS` (default 12) is the GPU
+  time per day assumed for local models.
 
 ## Disk scan
 

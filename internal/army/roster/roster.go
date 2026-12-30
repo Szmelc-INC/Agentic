@@ -5,6 +5,7 @@ package roster
 
 import (
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -44,9 +45,10 @@ type Bucket struct {
 type Worker struct {
 	Name          string   `toml:"name" json:"name"`
 	Title         string   `toml:"title" json:"title"`
-	Kind          string   `toml:"kind" json:"kind"` // local | api | guest | cli
-	Tier          string   `toml:"tier" json:"tier"` // strong | mass | short | skip
-	Keys          []string `toml:"keys" json:"keys"` // independent keys/accounts; each has its own buckets
+	Covers        []string `toml:"covers" json:"covers,omitempty"` // live resources this worker stands for: "ollama:TAG", "router:NAME", "wrapi:DRIVER"
+	Kind          string   `toml:"kind" json:"kind"`               // local | api | guest | cli
+	Tier          string   `toml:"tier" json:"tier"`               // strong | mass | short | skip
+	Keys          []string `toml:"keys" json:"keys"`               // independent keys/accounts; each has its own buckets
 	Buckets       []Bucket `toml:"buckets" json:"buckets"`
 	LimitsUnknown bool     `toml:"limits_unknown" json:"limits_unknown"` // no cap seen yet: do not plan on it alone
 	Window        int      `toml:"window" json:"window"`                 // input tokens one request may carry
@@ -113,11 +115,17 @@ func Parse(src, name string) (Roster, error) {
 // Load returns the built-in roster with the overlay at path merged over it
 // (a missing overlay is fine). Overlay workers replace built-in ones of the
 // same name; `disabled = true` removes one.
-func Load(path string) (Roster, error) {
+func Load(path string) (Roster, error) { return LoadWith(path, "") }
+
+// LoadWith is Load plus the workers discovered on this machine (the cache file
+// written by `army roster --sync`, "" = none). They rank below everything else:
+// one whose resource a built-in or overlay worker covers is left out.
+func LoadWith(path, discovered string) (Roster, error) {
 	base, err := Parse(defaultTOML, "built-in roster")
 	if err != nil {
 		return base, err
 	}
+	var over Roster
 	if path != "" {
 		b, err := os.ReadFile(path)
 		switch {
@@ -125,17 +133,69 @@ func Load(path string) (Roster, error) {
 		case err != nil:
 			return base, err
 		default:
-			over, err := Parse(string(b), path)
-			if err != nil {
+			if over, err = Parse(string(b), path); err != nil {
 				return base, err
 			}
-			base = Merge(base, over)
 		}
 	}
+	known := Roster{Workers: append(append([]Worker(nil), base.Workers...), over.Workers...)}
+	for _, w := range readDiscovered(discovered).Workers {
+		if _, dup := base.Find(w.Name); !dup && !known.coversAny(w.Covers) {
+			base.Workers = append(base.Workers, w)
+		}
+	}
+	base = Merge(base, over)
 	return base, base.Validate()
 }
 
+// readDiscovered reads the cache. It can be rebuilt at any time, so a missing
+// or damaged one counts as empty instead of blocking `army take`.
+func readDiscovered(path string) Roster {
+	var r Roster
+	if path == "" {
+		return r
+	}
+	b, err := os.ReadFile(path)
+	if err != nil || json.Unmarshal(b, &r) != nil {
+		return Roster{}
+	}
+	for i := range r.Workers {
+		r.Workers[i].fill()
+	}
+	if r.Validate() != nil {
+		return Roster{}
+	}
+	return r
+}
+
+// Covering returns the worker that stands for a live resource: "ollama:TAG",
+// "router:NAME" or "wrapi:DRIVER". A router provider or WRAPI driver is also
+// covered by a worker of the same name.
+func (r Roster) Covering(resource string) (Worker, bool) {
+	for _, w := range r.Workers {
+		for _, c := range w.Covers {
+			if c == resource {
+				return w, true
+			}
+		}
+	}
+	if via, name, _ := strings.Cut(resource, ":"); via == "router" || via == "wrapi" {
+		return r.Find(name)
+	}
+	return Worker{}, false
+}
+
+func (r Roster) coversAny(resources []string) bool {
+	for _, c := range resources {
+		if _, ok := r.Covering(c); ok {
+			return true
+		}
+	}
+	return false
+}
+
 // Merge applies over on top of base (replace by name, drop disabled, append new).
+// A replacement without `covers` keeps the list of the worker it replaces.
 func Merge(base, over Roster) Roster {
 	idx := map[string]int{}
 	for i, w := range base.Workers {
@@ -144,6 +204,9 @@ func Merge(base, over Roster) Roster {
 	out := Roster{Workers: append([]Worker(nil), base.Workers...)}
 	for _, w := range over.Workers {
 		if i, ok := idx[w.Name]; ok {
+			if w.Covers == nil {
+				w.Covers = out.Workers[i].Covers
+			}
 			out.Workers[i] = w
 		} else {
 			idx[w.Name] = len(out.Workers)

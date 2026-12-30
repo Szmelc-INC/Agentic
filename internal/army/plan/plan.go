@@ -283,6 +283,9 @@ func size(w roster.Worker, in Input, count int, o Opts, st *quota.State, now tim
 	case w.Window <= 0:
 		op.Skip = "request window unknown"
 		return op
+	case w.Latency <= 0:
+		op.Skip = "latency unknown" // 0 would win every plan with an ETA of 0
+		return op
 	case count == 0:
 		op.Skip = "no items"
 		return op

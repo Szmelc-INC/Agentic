@@ -49,7 +49,8 @@ func TestArmyPlan(t *testing.T) {
 	m = send(t, m, reportMsg{fixture(t)})
 	want(t, view(m), "3 items")
 	m = send(t, m, typ("aG")...)
-	want(t, view(m), "skipped", "euria: ")
+	want(t, view(m), "euria: ")
+	want(t, view(send(t, m, tea.WindowSizeMsg{Width: 100, Height: 100})), "skipped", "euria: ") // longer than one screen
 	m = send(t, m, typ("ag")...)
 
 	// p edits the last line, esc keeps the plan

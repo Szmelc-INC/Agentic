@@ -1,6 +1,8 @@
 package roster
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -117,5 +119,30 @@ func TestUsable(t *testing.T) {
 	}
 	if ok, _ := w.Usable(time.Date(2027, 1, 15, 8, 2, 0, 0, loc), loc); !ok {
 		t.Error("not usable after until")
+	}
+}
+
+func TestReplacementKeepsCovers(t *testing.T) {
+	base, _ := Load("")
+	over, err := Parse("[[worker]]\nname = \"gemini\"\nkind = \"api\"\n", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w, _ := Merge(base, over).Covering("router:google"); w.Name != "gemini" {
+		t.Errorf("router:google covered by %q", w.Name)
+	}
+}
+
+func TestDamagedDiscoveryIsIgnored(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "discovered.json")
+	for _, src := range []string{"{", `{"workers":[{"name":"BAD NAME","kind":"robot"}]}`} {
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		r, err := LoadWith("", p)
+		base, _ := Load("")
+		if err != nil || len(r.Workers) != len(base.Workers) {
+			t.Errorf("%s: %d workers, %v", src, len(r.Workers), err)
+		}
 	}
 }

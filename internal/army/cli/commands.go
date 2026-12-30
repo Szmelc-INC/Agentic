@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,6 +17,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/Szmelc-INC/Agentic/internal/army/config"
+	"github.com/Szmelc-INC/Agentic/internal/army/live"
 	"github.com/Szmelc-INC/Agentic/internal/army/plan"
 	"github.com/Szmelc-INC/Agentic/internal/army/quota"
 	"github.com/Szmelc-INC/Agentic/internal/army/roster"
@@ -76,18 +79,30 @@ func bucketArgs(e *env) func(*cobra.Command, []string, string) ([]string, cobra.
 // ---------------------------------------------------------------- roster / show
 
 func rosterCmd(e *env) *cobra.Command {
-	var asJSON, all, builtin bool
-	var kind, tier string
+	var asJSON, all, builtin, sync, export bool
+	var kind, tier, ollama, out string
 	c := &cobra.Command{
 		Use:     "roster",
 		Aliases: []string{"ls", "workers"},
 		Short:   "List the workers: kind, tier, scarce unit, window, speed, quality",
-		Example: "  army roster\n  army roster --kind guest --all\n  army roster --builtin > ~/.config/army/roster.toml   # start an overlay",
+		Long: "List the workers. --sync looks up the Ollama models on disk and caches them as workers, so that\n" +
+			"`army plan --only NAME` can size them (speed is estimated from the file size). --export does the\n" +
+			"same and writes ROSTER.md and roster.json: every free resource with its capacity per day, from\n" +
+			"claude-budget, this roster, wrapi, szmelc-router and Ollama. Neither calls a model.",
+		Example: "  army roster\n  army roster --kind guest --all\n  army roster --sync\n  army roster --export --out ~/army\n  army roster --builtin > ~/.config/army/roster.toml   # start an overlay",
 		Args:    cobra.NoArgs,
-		RunE: func(*cobra.Command, []string) error {
+		RunE: func(c *cobra.Command, _ []string) error {
 			if builtin {
 				fmt.Print(roster.DefaultTOML())
 				return nil
+			}
+			if export {
+				return e.export(c.Context(), ollama, out, asJSON)
+			}
+			if sync {
+				if _, err := e.sync(c.Context(), ollama); err != nil {
+					return err
+				}
 			}
 			now := e.now()
 			var ws []roster.Worker
@@ -138,11 +153,48 @@ func rosterCmd(e *env) *cobra.Command {
 	c.Flags().BoolVar(&asJSON, "json", false, "print JSON")
 	c.Flags().BoolVarP(&all, "all", "a", false, "include skip-tier, broken, locked and signed-out workers")
 	c.Flags().BoolVar(&builtin, "builtin", false, "print the built-in roster TOML (a start for your overlay)")
+	c.Flags().BoolVar(&sync, "sync", false, "first refresh the workers made from the Ollama models on disk")
+	c.Flags().BoolVar(&export, "export", false, "refresh, then write ROSTER.md and roster.json (with --json also print it)")
+	c.Flags().StringVar(&out, "out", live.OutDir(), "directory for --export (env ARMY_ROSTER_DIR)")
+	c.Flags().StringVar(&ollama, "ollama", "http://127.0.0.1:11434", "Ollama base URL")
+	_ = c.MarkFlagDirname("out")
+	c.MarkFlagsMutuallyExclusive("builtin", "sync", "export")
 	c.Flags().StringVar(&kind, "kind", "", "only this kind: local|api|guest|cli")
 	c.Flags().StringVar(&tier, "tier", "", "only this tier: strong|mass|short|skip")
 	_ = c.RegisterFlagCompletionFunc("kind", fixed("local", "api", "guest", "cli"))
 	_ = c.RegisterFlagCompletionFunc("tier", fixed("strong", "mass", "short", "skip"))
 	return c
+}
+
+// sync refreshes the discovered workers and reloads the roster with them.
+func (e *env) sync(ctx context.Context, ollama string) ([]live.Model, error) {
+	models, err := live.Models(ctx, ollama)
+	if err != nil {
+		return nil, fmt.Errorf("ollama: %w", err)
+	}
+	if _, err := live.Sync(config.DiscoveredPath(), models); err != nil {
+		return models, err
+	}
+	e.r, err = roster.LoadWith(e.cfg.Roster, config.DiscoveredPath())
+	return models, err
+}
+
+func (e *env) export(ctx context.Context, ollama, dir string, asJSON bool) error {
+	hours, err := live.LocalHours()
+	if err != nil {
+		return err
+	}
+	models, merr := e.sync(ctx, ollama) // Ollama down: the last known workers stay, the export names the error
+	d := live.Collect(ctx, live.Options{Roster: e.r, Models: models, ModelsErr: merr, LocalHours: hours, Now: e.now()})
+	dir = config.Expand(dir)
+	if err := d.Write(dir); err != nil {
+		return err
+	}
+	if asJSON {
+		return printJSON(d)
+	}
+	fmt.Printf("%d entries, %d gaps, %d source errors → %s\n", len(d.Entries), len(d.Gaps), len(d.SourceErrors), filepath.Join(dir, "ROSTER.md"))
+	return nil
 }
 
 func fixed(v ...string) func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {

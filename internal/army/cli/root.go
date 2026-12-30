@@ -64,7 +64,7 @@ func (e *env) load() error {
 	if e.noColor || !ui.ColorWanted() {
 		ui.DisableColor()
 	}
-	r, err := roster.Load(c.Roster)
+	r, err := roster.LoadWith(c.Roster, config.DiscoveredPath())
 	if err != nil {
 		return err
 	}

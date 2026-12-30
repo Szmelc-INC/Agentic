@@ -7,6 +7,7 @@
 
 [[worker]]
 name = "gemma12-local"
+covers = ["ollama:hf.co/unsloth/gemma-4-12b-it-GGUF:Q8_0", "router:ollama", "wrapi:ollama-gemma"]
 title = "Local gemma-4-12b-it Q8 (Ollama, R9700 32 GB)"
 kind = "local"
 tier = "mass"
@@ -26,6 +27,7 @@ notes = """
 
 [[worker]]
 name = "qwen27-local"
+covers = ["ollama:workhorse:latest", "ollama:qwen3.8:27b", "wrapi:ollama-qwen"]
 title = "Local workhorse = qwen3.8:27b (Ollama)"
 kind = "local"
 tier = "mass"
@@ -48,6 +50,7 @@ notes = """
 
 [[worker]]
 name = "mercury"
+covers = ["router:wrapi"]
 title = "mercury (WRAPI guest)"
 kind = "guest"
 tier = "mass"
@@ -70,6 +73,7 @@ notes = """
 
 [[worker]]
 name = "gemini"
+covers = ["router:google"]
 title = "Gemini API free tier: Flash buckets"
 kind = "api"
 tier = "strong"
@@ -167,6 +171,7 @@ notes = """
 
 [[worker]]
 name = "openrouter-free"
+covers = ["router:openrouter"]
 title = "OpenRouter :free models"
 kind = "api"
 tier = "skip"
@@ -224,6 +229,7 @@ notes = """
 
 [[worker]]
 name = "ollama-cloud"
+covers = ["router:ollama_cloud"]
 title = "Ollama cloud"
 kind = "api"
 tier = "skip"
@@ -232,6 +238,7 @@ use = "401 on /v1/chat/completions: key or endpoint not confirmed."
 
 [[worker]]
 name = "zai"
+covers = ["router:zai_global"]
 title = "Z.ai GLM coding plan (ZCode)"
 kind = "api"
 tier = "skip"
@@ -254,6 +261,146 @@ output = 16000
 latency = 20.0
 ref_tokens = 11900
 use = "Costs money: never use without asking the owner."
+
+# ---------------------------------------------------------------- C2. szmelc-router providers without an army row above
+# Probed without a key on 2026-12-30: one tiny call and one synthetic 52K-char prompt (15K tokens) with a lookup question.
+
+[[worker]]
+name = "kilo"
+title = "Kilo gateway, model kilo-auto/free (keyless)"
+kind = "api"
+tier = "mass"
+limits_unknown = true
+window = 16000
+output = 2000
+latency = 18.0
+ref_tokens = 4700
+buckets = [{ name = "free", models = ["kilo-auto/free"] }]
+use = "Fast keyless bulk, not private. The free model behind it changes per call: bake off first."
+notes = """
+- 15K tokens in, short answer = **2.5 s**, lookup correct; tiny calls 0.8-1.5 s; 8 of 8 calls passed [M, small n].
+- 2.5K tokens in + 2.0-2.5K out = 15, 18 and 26 s, 3 at once: output sets the time [M, n=3].
+- `kilo-auto/free` resolved to 3 different models in 6 calls [M]: quality varies, no quality figure.
+- Window = the largest prompt proven, not the models' maximum. No limit headers; the cap is unknown [?].
+"""
+
+[[worker]]
+name = "pollinations"
+title = "Pollinations Classic API, model openai-fast (keyless)"
+kind = "api"
+tier = "short"
+limits_unknown = true
+window = 4000
+output = 1000
+max_chars = 16000
+latency = 1.5
+ref_tokens = 300
+buckets = [{ name = "classic", models = ["openai-fast"] }]
+use = "Short keyless prompts: 16,000 characters at most, counting messages and tools."
+notes = """
+- Tiny call 1.5 s; above 16,000 characters HTTP 413 [M]. `openai-fast` is the only keyless model listed [M].
+- Longer prompts and other models need an API key. Rate cap unknown [?].
+"""
+
+[[worker]]
+name = "llm7"
+title = "LLM7"
+kind = "api"
+tier = "skip"
+status = "signin"
+use = "Needs an API key, although listed as keyless."
+notes = "- 401 `missing_api_key` on chat; the model list is public [M]."
+
+[[worker]]
+name = "hf_router"
+title = "Hugging Face inference router"
+kind = "api"
+tier = "skip"
+status = "signin"
+use = "Needs a Hugging Face token."
+notes = "- 401 on chat; the model list is public [M]."
+
+[[worker]]
+name = "aionlabs"
+title = "AionLabs"
+kind = "api"
+tier = "skip"
+status = "signin"
+use = "Needs an API key."
+notes = "- 401 on chat; the model list is public [M]."
+
+[[worker]]
+name = "agnes"
+title = "Agnes AI"
+kind = "api"
+tier = "skip"
+status = "signin"
+use = "Needs a token."
+notes = "- 401 already on the model list [M]."
+
+[[worker]]
+name = "opencode_zen"
+title = "OpenCode Zen free models"
+kind = "api"
+tier = "skip"
+status = "broken"
+use = "Free models answer only inside OpenCode."
+notes = "- First keyless call: 429 `FreeUsageLimitError`, free models work in OpenCode [M]."
+
+[[worker]]
+name = "ovh"
+title = "OVHcloud AI Endpoints (keyless)"
+kind = "api"
+tier = "skip"
+status = "broken"
+use = "Keyless = one request per model per year: useless without a key."
+notes = "- 15K tokens in 4.1 s, correct; then 429 with `x-ratelimit-limit-year: 1`, reset at New Year UTC [M]."
+
+[[worker]]
+name = "puter"
+title = "Puter"
+kind = "api"
+tier = "skip"
+status = "broken"
+use = "No OpenAI-style endpoint at the configured URL."
+notes = "- 404 on the model list [M]; chat not tried."
+
+[[worker]]
+name = "aihorde"
+title = "AI Horde"
+kind = "api"
+tier = "skip"
+status = "broken"
+use = "No OpenAI-style endpoint at the configured URL."
+notes = "- 404 on the model list [M]; chat not tried."
+
+[[worker]]
+name = "g4f"
+title = "g4f public endpoint"
+kind = "api"
+tier = "skip"
+status = "broken"
+use = "Unreachable: TLS error."
+notes = "- `tls: internal error` from the API host [M]."
+
+[[worker]]
+name = "chutes"
+title = "Chutes"
+kind = "api"
+tier = "skip"
+cost = "paid"
+status = "signin"
+use = "Needs a positive balance."
+notes = "- Accounts with 0 USD get a quota error [DOC]; not probed."
+
+[[worker]]
+name = "llmcycle"
+title = "llmcycle sidecar"
+kind = "api"
+tier = "skip"
+status = "untested"
+use = "A router you run yourself: its limits are the sum of your keys."
+notes = "- Not probed [?]."
 
 # ---------------------------------------------------------------- D. agent CLIs
 
