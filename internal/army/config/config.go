@@ -108,6 +108,9 @@ func StateDir() string {
 	return filepath.Join(dir, "army")
 }
 
+// DiscoveredPath is the cache of workers found on this machine (`army roster --sync`).
+func DiscoveredPath() string { return filepath.Join(StateDir(), "discovered.json") }
+
 // Expand resolves a leading "~/".
 func Expand(p string) string {
 	if p == "~" {
