@@ -330,6 +330,12 @@ same model go together; others wait for each other, first come, first served.
   driver with `api.gpu: true` and keeps it for 60 s after the answer, so a conversation does not lose its model between
   two turns. A request waits for up to half of its timeout, then fails with `503` "gpu quiet"; `wrapi agent` tries again
   within its `--patience`.
+- **szmelc-router**: its `ollama` provider takes a lease per request to an ollama on this host and keeps it for 30 s. A
+  request waits for up to half of the provider's timeout, then the chain goes on to its next entry.
+- **szajs-code** with an `ollama/…` model, and other programs that cannot `flock`: `agentic gpu-gate hold --model M
+  [--timeout D] [--name N]` as a child process. It prints `held` once the GPU is M's and holds the lease until its stdin
+  closes, so also when the parent dies; `overdue` on stdout means that M's turn is over and another model waits: close it
+  after the current request. Exit code 75: no lease within `--timeout`. It does not look at the gate.
 - **Turns**: while another model is waited for, one model keeps the GPU for 4 min; then its next requests queue
   behind the other's. A `run` is never cut short.
 - **The local lane** pauses while a lease that does not go with `local_lane.model` is held or waited for (`lease:<owner>`).
