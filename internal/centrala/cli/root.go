@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -16,6 +15,7 @@ import (
 	bconfig "github.com/Szmelc-INC/Agentic/internal/budget/config"
 	"github.com/Szmelc-INC/Agentic/internal/budget/ui"
 	"github.com/Szmelc-INC/Agentic/internal/centrala"
+	"github.com/Szmelc-INC/Agentic/internal/sys"
 )
 
 // Version is set by -ldflags "-X .../centrala/cli.Version=...".
@@ -30,7 +30,7 @@ type Env struct {
 	Err     io.Writer
 	St      ui.Styles
 	Now     func() time.Time
-	// Exec replaces the process (tests swap it).
+	// Exec replaces the process, see sys.Exec (tests swap it).
 	Exec func(argv0 string, argv, env []string, dir string) error
 }
 
@@ -57,7 +57,7 @@ func execReplace(argv0 string, argv, env []string, dir string) error {
 	if err := os.Chdir(dir); err != nil {
 		return err
 	}
-	return syscall.Exec(argv0, argv, env)
+	return sys.Exec(argv0, argv, env)
 }
 
 // launchFlags are shared by the bare command and `new`.

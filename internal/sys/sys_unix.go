@@ -50,3 +50,5 @@ func KillGroup(cmd *exec.Cmd) error { return syscall.Kill(-cmd.Process.Pid, sysc
 
 // Terminate asks the process pid to end.
 func Terminate(pid int) error { return syscall.Kill(pid, syscall.SIGTERM) }
+
+func execve(path string, argv, env []string) error { return syscall.Exec(path, argv, env) }

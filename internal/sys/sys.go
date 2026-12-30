@@ -21,3 +21,9 @@ func TryLock(f *os.File) (bool, error) { return lock(f, false) }
 func Refused(err error) bool {
 	return errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, connRefused)
 }
+
+// Exec replaces the process with the program at path; argv includes argv[0].
+// Windows cannot do that: there the program runs as a child on the same stdio
+// and the caller exits with its code. Either way Exec returns only if the
+// program did not start, and deferred calls do not run.
+func Exec(path string, argv, env []string) error { return execve(path, argv, env) }

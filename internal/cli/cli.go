@@ -19,6 +19,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Szmelc-INC/Agentic/internal/config"
+	"github.com/Szmelc-INC/Agentic/internal/sys"
 	"github.com/Szmelc-INC/Agentic/internal/tmux"
 	"github.com/Szmelc-INC/Agentic/internal/transcript"
 	"github.com/Szmelc-INC/Agentic/internal/tui"
@@ -268,7 +269,7 @@ func newSplit() *cobra.Command {
 				}
 				argv := []string{"tmux", "-L", tmux.Socket, "-f", conf, "new-session", "-s", fmt.Sprintf("ctp-%d", os.Getpid()), "-c", w.cwd, self}
 				argv = append(argv, os.Args[1:]...)
-				return syscall.Exec(tm, argv, os.Environ())
+				return sys.Exec(tm, argv, os.Environ())
 			}
 			watchArgv := []string{self, "watch", "--wait", "--since", strconv.FormatInt(time.Now().Unix()-2, 10), "--cwd", w.cwd, "--rows", strconv.Itoa(g.cfg.Rows)}
 			if g.config != "" {
